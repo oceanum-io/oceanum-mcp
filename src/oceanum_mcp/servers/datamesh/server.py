@@ -67,7 +67,7 @@ from oceanum.datamesh.utils import (
 )
 
 from oceanum_mcp import __version__
-from oceanum_mcp.common import notices
+from oceanum_mcp.common import notices, result_handles
 from oceanum_mcp.common.client import get_datamesh_connector, resolve_credential
 from oceanum_mcp.common.config import (
     DEFAULT_MAX_INLINE_ROWS,
@@ -900,6 +900,156 @@ def _reporting_resolved_variables(tool: Callable[..., str]) -> Callable[..., str
             return out
         return to_json({**payload, "resolved_variables": resolved})
 
+    return wrapper
+
+
+# ---------------------------------------------------------------------------
+# Result handles (#45)
+# ---------------------------------------------------------------------------
+
+# Which parameters of the query tools define the QUERY (what a result_id
+# replays), as opposed to how a tool delivers it (path, format, ...).
+QUERY_PARAM_NAMES = (
+    "datasource_id",
+    "variables",
+    "time_start",
+    "time_end",
+    "times",
+    "time_resolution",
+    "time_resample",
+    "bbox",
+    "geofilter_feature",
+    "geofilter_interp",
+    "geofilter_resolution",
+    "level_min",
+    "level_max",
+    "levels",
+    "level_interp",
+    "coord_filters",
+    "crs",
+    "aggregate_operations",
+    "aggregate_spatial",
+    "aggregate_temporal",
+    "limit",
+)
+_QUERY_PARAM_DEFAULTS = {
+    name: None for name in QUERY_PARAM_NAMES if name != "datasource_id"
+} | {"aggregate_spatial": True, "aggregate_temporal": True}
+
+RESULT_ID_DOC = (
+    "result_id: A handle from stage_query: replays exactly that query (and is "
+    "cited in its provenance). Pass it with the same datasource_id and no "
+    "other query parameters."
+)
+
+
+def _attach_result_id(
+    out: dict[str, Any], scope: dict[str, Any], query: Query, stage: Stage
+) -> None:
+    """Add a result_id for a staged query to stage_query's response.
+
+    The handle carries the parameters as staged (with any variables resolved
+    by CF standard_name). Without a resolvable credential -- it is bound to
+    the caller -- no handle is issued; the response says nothing about one.
+    """
+    try:
+        credential = resolve_credential()
+    except Exception:
+        return
+    params = {"datasource_id": query.datasource}
+    for name, default in _QUERY_PARAM_DEFAULTS.items():
+        value = _unset_sentinel(scope.get(name))
+        if value is not None and value != default:
+            params[name] = value
+    if query.variables:
+        params["variables"] = list(query.variables)
+    try:
+        params = json.loads(json.dumps(params, default=_jsonable))
+        handle = result_handles.store.mint(
+            params,
+            credential=credential,
+            tool_version=__version__,
+            cycle_time=None,
+            size_bytes=getattr(stage, "size", None),
+            container=getattr(getattr(stage, "container", None), "value", None),
+        )
+    except Exception:  # a handle is a convenience: never fail the stage
+        logger.warning("result_id not issued", exc_info=True)
+        return
+    out["result_id"] = handle.result_id
+    out["result_expires_at"] = handle.expires_at
+
+
+def _jsonable(value: Any) -> Any:
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json", exclude_none=True)
+    return str(value)
+
+
+def _open_handle(result_id: str) -> result_handles.Handle:
+    try:
+        return result_handles.store.open(result_id, credential=resolve_credential())
+    except result_handles.HandleError as exc:
+        raise ToolError(str(exc)) from None
+
+
+def _accepting_result_id(tool: Callable[..., str]) -> Callable[..., str]:
+    """Add a `result_id` parameter to a query tool (#45).
+
+    With a result_id, the tool runs the handle's own query parameters: the
+    caller passes the same datasource_id (a cross-check) and no other query
+    parameter, so a handle can never be silently combined with a different
+    query. Delivery parameters (path, format, ...) still apply.
+    """
+    sig = inspect.signature(tool)
+
+    @wraps(tool)
+    def wrapper(*args: Any, result_id: str | None = None, **kwargs: Any) -> str:
+        result_id = _unset_sentinel(result_id)
+        if result_id is None:
+            return tool(*args, **kwargs)
+        bound = sig.bind_partial(*args, **kwargs)
+        given = dict(bound.arguments)
+        handle = _open_handle(result_id)
+        if given.get("datasource_id") != handle.datasource_id:
+            raise ToolError(
+                f"result_id is for datasource {handle.datasource_id!r}, not "
+                f"{given.get('datasource_id')!r}."
+            )
+        extra = [
+            name
+            for name, default in _QUERY_PARAM_DEFAULTS.items()
+            if _unset_sentinel(given.get(name, default)) not in (None, default)
+        ]
+        if extra:
+            raise ToolError(
+                "Pass either result_id or query parameters, not both: "
+                f"{', '.join(extra)} given with result_id."
+            )
+        call = {k: v for k, v in given.items() if k not in QUERY_PARAM_NAMES}
+        out = tool(**handle.params, **call)
+        try:
+            payload = json.loads(out)
+        except ValueError:
+            return out
+        if isinstance(payload, dict):
+            payload["result_id"] = result_id
+            return to_json(payload)
+        return out
+
+    params = list(sig.parameters.values())
+    params.append(
+        inspect.Parameter(
+            "result_id",
+            inspect.Parameter.KEYWORD_ONLY,
+            default=None,
+            annotation=str | None,
+        )
+    )
+    wrapper.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
+    wrapper.__annotations__ = {**getattr(tool, "__annotations__", {}), "result_id": str | None}
+    doc = wrapper.__doc__ or ""
+    wrapper.__doc__ = doc.replace("Args:\n", f"Args:\n    {RESULT_ID_DOC}\n", 1)
     return wrapper
 
 
@@ -2055,6 +2205,7 @@ def stage_query(
             )
         out["limit_note"] = limit_note
     out["query"] = _query_echo(query)
+    _attach_result_id(out, locals(), query, stage)
     return to_json(out)
 
 
@@ -2944,7 +3095,11 @@ _append_doc_sections(
 stage_query = mcp.tool(annotations=READ_TOOL)(
     _reporting_resolved_variables(stage_query)
 )
-query_data = mcp.tool(annotations=READ_TOOL)(_reporting_resolved_variables(query_data))
+# _accepting_result_id: query_data and export_query take a stage_query handle
+# in place of the query (#45).
+query_data = mcp.tool(annotations=READ_TOOL)(
+    _reporting_resolved_variables(_accepting_result_id(query_data))
+)
 export_query = mcp.tool(
     annotations={
         "readOnlyHint": False,
@@ -2952,7 +3107,59 @@ export_query = mcp.tool(
         "idempotentHint": True,
         "openWorldHint": True,
     }
-)(_reporting_resolved_variables(export_query))
+)(_reporting_resolved_variables(_accepting_result_id(export_query)))
+
+
+@mcp.tool(annotations=READ_TOOL)
+def describe_result(result_id: str) -> str:
+    """Describe a result handle from stage_query: its query, size, variables
+    with units, and provenance.
+
+    The returned `oceanql` is the query itself, usable as is: as an EIDOS view's
+    `oceanql` source, in sandbox code as `Connector().query(**oceanql)`, or by
+    passing the result_id to query_data or export_query. `provenance` is a W3C
+    PROV-shaped record to cite under any number derived from the result.
+
+    Args:
+        result_id: The result_id stage_query returned.
+
+    Returns:
+        JSON with result_id, datasource_id, oceanql, size_bytes, container,
+        variables ({name: {units, long_name}} when the datasource reports them),
+        created_at, expires_at, provenance and how to use the handle. A handle
+        that is malformed, expired or another caller's is a tool error.
+    """
+    handle = _open_handle(result_id)
+    query = _build_query(**handle.params)
+    oceanql = _query_echo(query)
+    conn = get_datamesh_connector()
+    variables: dict[str, Any] = {}
+    record = _run_bounded(partial(conn.get_datasource, handle.datasource_id), handle.datasource_id)
+    record_vars = getattr(record, "variables", None)
+    if isinstance(record_vars, dict):
+        for name in query.variables or list(record_vars):
+            attrs = _variable_attrs(record_vars.get(name))
+            variables[name] = {
+                k: attrs[k] for k in ("units", "long_name", "standard_name") if attrs.get(k)
+            }
+    return to_json(
+        {
+            "result_id": handle.result_id,
+            "datasource_id": handle.datasource_id,
+            "oceanql": oceanql,
+            "size_bytes": handle.size_bytes,
+            "container": handle.container,
+            "variables": variables,
+            "created_at": handle.created_at,
+            "expires_at": handle.expires_at,
+            "provenance": result_handles.provenance(handle, oceanql),
+            "use": {
+                "sandbox": "Connector().query(**oceanql)",
+                "eidos": "an oceanql source with this query",
+                "export": "export_query(datasource_id, result_id=...)",
+            },
+        }
+    )
 
 
 @mcp.tool(annotations=READ_TOOL)

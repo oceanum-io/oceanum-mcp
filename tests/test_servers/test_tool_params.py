@@ -30,6 +30,7 @@ EXPECTED_REQUIRED: dict[str, dict[str, set[str]]] = {
         "get_datasource_notices": {"datasource_id"},
         "load_datasource": {"datasource_id"},
         "update_metadata": {"datasource_id"},
+        "describe_result": {"result_id"},
     },
     "oceanum_mcp.servers.storage.server": {
         "list_files": set(),
