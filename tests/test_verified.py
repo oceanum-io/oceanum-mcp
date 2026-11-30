@@ -52,7 +52,8 @@ class TestRecords:
 class TestExamples:
     def test_only_example_split_is_served(self, monkeypatch):
         held = {**_entry("nz-taranaki-hs-jan2020"), "id": "secret", "split": "holdout"}
-        monkeypatch.setattr(verified, "entries", lambda: (*verified.entries.__wrapped__(), held))
+        original = verified.entries()
+        monkeypatch.setattr(verified, "entries", lambda: (*original, held))
         ids = [e["id"] for e in verified.examples_for("oceanum_wave_nz_era5_v1_grid", 100)]
         assert "secret" not in ids and ids
 
