@@ -67,7 +67,7 @@ from oceanum.datamesh.utils import (
 )
 
 from oceanum_mcp import __version__
-from oceanum_mcp.common import notices
+from oceanum_mcp.common import notices, semantic
 from oceanum_mcp.common.client import get_datamesh_connector, resolve_credential
 from oceanum_mcp.common.config import (
     DEFAULT_MAX_INLINE_ROWS,
@@ -511,6 +511,38 @@ _RESOLVED_VARIABLES: ContextVar[dict[str, str] | None] = ContextVar(
     "_RESOLVED_VARIABLES", default=None
 )
 
+# What the current query/export call learnt from the data it fetched (units
+# attributes, the forecast cycle attribute), reported by _with_semantics (#49).
+_RESULT_META: ContextVar[dict[str, Any] | None] = ContextVar(
+    "_RESULT_META", default=None
+)
+
+# The datasource record this tool call already fetched, so the semantic check
+# and the error suggestions share one lookup per call (#49). A one-slot box:
+# {"record": ...} once fetched, the record None if the lookup failed.
+_CALL_RECORD: ContextVar[dict[str, Any] | None] = ContextVar(
+    "_CALL_RECORD", default=None
+)
+
+
+def _record_result_meta(data: Any) -> None:
+    """Note the units and forecast cycle attributes of fetched data."""
+    meta = _RESULT_META.get()
+    if meta is None or data is None:
+        return
+    try:
+        attrs = getattr(data, "attrs", None) or {}
+        if attrs.get("cycle"):
+            meta["cycle"] = str(attrs["cycle"])
+        if isinstance(data, xr.Dataset):
+            meta["units"] = {
+                str(name): str(var.attrs["units"])
+                for name, var in data.data_vars.items()
+                if var.attrs.get("units") not in (None, "")
+            }
+    except Exception:  # metadata only: never fail a query over it
+        logger.debug("result metadata not recorded", exc_info=True)
+
 
 def _run_bounded(fn: Callable[[], Any], datasource_id: str) -> Any:
     """fn() run in a daemon thread for at most SUGGEST_TIMEOUT seconds.
@@ -748,10 +780,43 @@ def _datasource_schema(conn: Connector, datasource_id: str, exc: Exception) -> A
     most once per error (cached on exc) and bounded by _run_bounded; None if
     the lookup failed."""
     if not hasattr(exc, "_datamesh_schema_lookup"):
-        exc._datamesh_schema_lookup = _run_bounded(  # type: ignore[attr-defined]
-            partial(conn.get_datasource, datasource_id), datasource_id
+        exc._datamesh_schema_lookup = _call_record(  # type: ignore[attr-defined]
+            conn, datasource_id
         )
     return exc._datamesh_schema_lookup  # type: ignore[attr-defined]
+
+
+def _call_record(conn: Connector, datasource_id: str) -> Any:
+    """The caller's get_datasource record, fetched at most once per tool call
+    (shared by the semantic check and the error suggestions, #49) and bounded
+    by _run_bounded; None if the lookup failed."""
+    box = _CALL_RECORD.get()
+    if box is not None and "record" in box:
+        return box["record"]
+    record = _run_bounded(partial(conn.get_datasource, datasource_id), datasource_id)
+    if box is not None:
+        box["record"] = record
+    return record
+
+
+def _semantic_record(conn: Connector, datasource_id: str) -> Any:
+    """The record for the semantic check: this caller's cached copy, else one
+    fetch shared with the rest of the call. None if unreadable."""
+    try:
+        credential = resolve_credential()
+    except Exception:
+        credential = None
+    if credential:
+        cached = semantic.record_cache.get(credential, datasource_id)
+        if cached is not None:
+            box = _CALL_RECORD.get()
+            if box is not None and "record" not in box:
+                box["record"] = cached
+            return cached
+    record = _call_record(conn, datasource_id)
+    if credential and record is not None:
+        semantic.record_cache.put(credential, datasource_id, record)
+    return record
 
 
 def _unknown_variables(datasource: Any, variables: list[str]) -> list[str]:
@@ -899,6 +964,85 @@ def _reporting_resolved_variables(tool: Callable[..., str]) -> Callable[..., str
         if not isinstance(payload, dict):
             return out
         return to_json({**payload, "resolved_variables": resolved})
+
+    return wrapper
+
+
+def _with_semantics(tool: Callable[..., str]) -> Callable[..., str]:
+    """Wrap a query tool with the generic semantic layer (#49).
+
+    Before the call, only when the query asks for an aggregation, resample or
+    interpolation: refuse (ToolError naming the allowed alternatives) one the
+    rule table forbids for a requested variable's kind. After a successful
+    call: add semantic_coverage, tier, units, datasource_id and, for
+    forecasts, cycle_time (contract in oceanum_mcp.common.semantic). The
+    datasource record comes from this caller's cache or one fetch shared with
+    the rest of the call; without readable metadata the call runs as before,
+    with semantic_coverage "none" and tier "ungoverned".
+    """
+    sig = inspect.signature(tool)
+
+    @wraps(tool)
+    def wrapper(*args: Any, **kwargs: Any) -> str:
+        bound = sig.bind(*args, **kwargs)
+        bound.apply_defaults()
+        a = bound.arguments
+        datasource_id = a["datasource_id"]
+        variables = _unset_sentinel(a.get("variables"))
+        ops = {
+            "aggregate_operations": _unset_sentinel(a.get("aggregate_operations")),
+            "aggregate_spatial": a.get("aggregate_spatial", True),
+            "aggregate_temporal": a.get("aggregate_temporal", True),
+            "time_resolution": _unset_sentinel(a.get("time_resolution")),
+            "time_resample": _unset_sentinel(a.get("time_resample")),
+            "geofilter_feature": _unset_sentinel(a.get("geofilter_feature")),
+            "geofilter_interp": _unset_sentinel(a.get("geofilter_interp")),
+        }
+        box: dict[str, Any] = {}
+        record_token = _CALL_RECORD.set(box)
+        meta: dict[str, Any] = {}
+        meta_token = _RESULT_META.set(meta)
+        try:
+            checked = None
+            if semantic.needs_check(**ops):
+                conn = get_datamesh_connector()
+                record = _semantic_record(conn, datasource_id)
+                try:
+                    checked = semantic.check_query(
+                        datasource_id, record, variables, **ops
+                    )
+                except semantic.SemanticError as exc:
+                    raise ToolError(str(exc)) from None
+            out = tool(*args, **kwargs)
+            try:
+                payload = json.loads(out)
+            except ValueError:
+                return out
+            if not isinstance(payload, dict) or "error" in payload:
+                return out
+            if checked is None:
+                record = _semantic_record(get_datamesh_connector(), datasource_id)
+                checked = semantic.check_query(datasource_id, record, variables)
+            else:
+                record = box.get("record")
+        finally:
+            _RESULT_META.reset(meta_token)
+            _CALL_RECORD.reset(record_token)
+        units = {**meta.get("units", {}), **checked.get("units", {})}
+        extra: dict[str, Any] = {"datasource_id": datasource_id, **checked}
+        if units:
+            extra["units"] = units
+        else:
+            extra.pop("units", None)
+        if record is not None and semantic.is_forecast(record):
+            extra["cycle_time"] = meta.get("cycle")
+            if extra["cycle_time"] is None:
+                extra["cycle_time_note"] = (
+                    "Datamesh did not report the forecast cycle for this "
+                    "result; say the values come from the latest available "
+                    "cycle rather than naming one."
+                )
+        return to_json({**payload, **extra})
 
     return wrapper
 
@@ -1809,9 +1953,19 @@ def get_datasource_info(
     if detail == "full":
         record = format_datasource(ds)
     else:
+        # Each variable's kind and the operations allowed per kind (#49), in
+        # the compact view; "full" stays the Datamesh record as served.
+        semantic_fields = semantic.info_block(ds)
         record = format_datasource_bounded(
-            ds, reserve=notices.reserved_chars(notice_fields)
+            ds,
+            reserve=notices.reserved_chars(notice_fields)
+            + len(to_compact_json(semantic_fields)),
         )
+        record.update(semantic_fields)
+        try:
+            semantic.record_cache.put(resolve_credential(), datasource_id, ds)
+        except Exception:
+            pass
     # Notices first, so a client that truncates long output still sees them;
     # merge keeps the record from overriding or posing as them.
     return to_compact_json(notices.merge(notice_fields, record))
@@ -2190,6 +2344,7 @@ def query_data(
         # the SDK's internal re-stage, is held to the stage timeout.
         with _gateway_timeout(conn, "query"), _captured_warnings(warnings):
             data = conn.query(sent, use_dask=use_dask)
+            _record_result_meta(data)
             full_records = _record_count(data)
             limit_note = None
             if client_limit is not None and data is not None:
@@ -2773,6 +2928,7 @@ def export_query(
         with bound, _captured_warnings(warnings):
             # Datasets stream chunk-wise from lazy zarr; frames download fully.
             data = conn.query(sent, use_dask=is_dataset)
+            _record_result_meta(data)
     except _DATAMESH_ERRORS as exc:
         return _error_json(
             conn,
@@ -2903,6 +3059,12 @@ _append_doc_sections(
     Returns:
         JSON with staged flag, container type, size_bytes, domain_length,
         the canonical query, and a recommendation for the next step.
+        Every successful response also carries semantic_coverage, tier,
+        units, datasource_id and, for forecasts, cycle_time. An aggregation,
+        resample or interpolation that is not physically valid for a
+        variable's kind (e.g. sum of a wave height over time, an arithmetic
+        mean of a direction) is refused with the allowed alternatives;
+        nothing is run.
     """,
 )
 _append_doc_sections(
@@ -2916,6 +3078,12 @@ _append_doc_sections(
         structure summary, explicit truncated/lazy flags, preview/returned/
         total record counts, staged size, any limit_note, and any server
         warnings.
+        Every successful response also carries semantic_coverage, tier,
+        units, datasource_id and, for forecasts, cycle_time. An aggregation,
+        resample or interpolation that is not physically valid for a
+        variable's kind (e.g. sum of a wave height over time, an arithmetic
+        mean of a direction) is refused with the allowed alternatives;
+        nothing is run.
     """,
 )
 _append_doc_sections(
@@ -2936,15 +3104,25 @@ _append_doc_sections(
         An unconfirmed export above 1 GB returns a refused object with
         confirmation_required, the format, and export_size_bytes (the value
         to confirm).
+        Every successful response also carries semantic_coverage, tier,
+        units, datasource_id and, for forecasts, cycle_time. An aggregation,
+        resample or interpolation that is not physically valid for a
+        variable's kind (e.g. sum of a wave height over time, an arithmetic
+        mean of a direction) is refused with the allowed alternatives;
+        nothing is run.
     """,
 )
 
 # Wrapped so a response reports variables resolved by CF standard_name
 # (OCE-303); functools.wraps keeps the signature and docstring FastMCP parses.
+# _with_semantics refuses physically invalid operations and adds units, tier
+# and coverage (#49).
 stage_query = mcp.tool(annotations=READ_TOOL)(
-    _reporting_resolved_variables(stage_query)
+    _reporting_resolved_variables(_with_semantics(stage_query))
 )
-query_data = mcp.tool(annotations=READ_TOOL)(_reporting_resolved_variables(query_data))
+query_data = mcp.tool(annotations=READ_TOOL)(
+    _reporting_resolved_variables(_with_semantics(query_data))
+)
 export_query = mcp.tool(
     annotations={
         "readOnlyHint": False,
@@ -2952,7 +3130,7 @@ export_query = mcp.tool(
         "idempotentHint": True,
         "openWorldHint": True,
     }
-)(_reporting_resolved_variables(export_query))
+)(_reporting_resolved_variables(_with_semantics(export_query)))
 
 
 @mcp.tool(annotations=READ_TOOL)

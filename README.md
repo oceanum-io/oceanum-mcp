@@ -343,6 +343,51 @@ The intended workflow is: `search_catalog` → `get_datasource_info` → `stage_
 results inline, or `export_query` to write large results to a file that analysis
 code reads directly.
 
+### Semantic layer: valid operations for every variable
+
+Each variable's kind is classified from the `standard_name`, `units` and
+`long_name` Datamesh already returns for it, for every datasource, with no
+per-datasource configuration. Matching is on name tokens and units, so
+non-CF names such as `sea_surface_wave_peak_direction` or
+`tidal_eastward_velocity_timeseries` are recognised too.
+
+| Kind | Recognised by | Allowed over time | Allowed over space |
+|---|---|---|---|
+| `state` | any other named or unit-carrying quantity (wave height, period, depth, fraction) | mean, min, max, std, nearest, linear | same |
+| `direction` | "direction" in the name (not "directional spread") | nearest | nearest |
+| `vector_component` | "eastward" / "northward" in the name | mean, min, max, std, nearest, linear | same |
+| `accumulated` | `*_amount`, "accumulated", or precipitation/rain/snow/runoff/evaporation without a rate unit | the above plus sum | mean, min, max, std, nearest, linear |
+| `mask` | `land_binary_mask`, `*_mask`, `*_flag`, "status" | min, max, mean, nearest | same |
+
+`stage_query`, `query_data` and `export_query` **refuse**, before anything is
+staged, an `aggregate_operations`, `time_resample` or `geofilter_interp` value
+a requested variable's kind does not allow, with a tool error naming the
+allowed values. For example, `sum` over time on a wave height, or a `mean` or
+linear interpolation of a direction (use `nearest`, or fetch the values and
+compute a circular mean). With no `variables` named, every variable is
+checked. An unspecified `time_resample` is checked as `mean`; an unspecified
+`geofilter_interp` as `linear` (the Datamesh default).
+
+A variable with no `standard_name`, `long_name` or `units` is unclassified
+and runs as before, as does every query when the datasource's metadata cannot
+be read. The record is fetched once per caller per datasource and cached for
+10 minutes. `get_datasource_info` (summary view) lists each variable's kind
+and the operations allowed per kind; `detail="full"` is the record as served.
+
+### Answer tier and semantic coverage
+
+Every successful `stage_query`, `query_data` and `export_query` response
+carries these fields (the contract other Oceanum agents build on, defined in
+`oceanum_mcp/common/semantic.py`):
+
+| Field | Values | Meaning |
+|---|---|---|
+| `semantic_coverage` | `full`, `partial`, `none` | Whether every variable in the response was classified (`full`), only some (`partial`, the rest in `semantic_unclassified`), or none / no readable metadata (`none`) |
+| `tier` | `governed`, `ungoverned` | `governed` when coverage is `full` and the request's operations were checked and passed; `ungoverned` otherwise |
+| `units` | `{variable: units}` | From the datasource metadata, else from the data's own `units` attributes |
+| `datasource_id` | string | The datasource queried |
+| `cycle_time` | ISO 8601 or `null` | Forecasts and nowcasts (by tags or id) only: the cycle the values come from, from the data's `cycle` attribute. `null`, with `cycle_time_note`, when Datamesh does not report it |
+
 ### `search_catalog`
 
 Search the Datamesh catalog with optional text search, time range, and bounding box filters.
