@@ -1,0 +1,65 @@
+name: Met-ocean agent benchmark
+
+# Phase 1 (#46), on demand only. Builds a task set (seeded) with answers
+# recomputed from Datamesh, runs the chosen client over it, and uploads the
+# report (and the task file, which holds the answers) as artifacts.
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: task-set seed (same seed + same data = same tasks)
+        default: "46"
+      client:
+        description: replay (model-free oracle) or claude-code
+        type: choice
+        options: [replay, claude-code]
+        default: replay
+      model:
+        description: model for claude-code
+        default: ""
+      url:
+        description: MCP endpoint
+        default: https://mcp.oceanum.io/datamesh
+      repeats:
+        description: k for worst-of-k
+        default: "1"
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      DATAMESH_TOKEN: ${{ secrets.DATAMESH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install '.[dev]'
+      - name: Install Claude Code
+        if: inputs.client == 'claude-code'
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Build tasks
+        run: python benchmark/run.py build --seed "${{ inputs.seed }}" --out tasks.json
+      - name: Run
+        run: |
+          if [ "${{ inputs.client }}" = replay ]; then
+            CLIENT="python benchmark/agents/replay.py --url ${{ inputs.url }}"
+            ORACLE=--oracle
+          else
+            CLIENT="python benchmark/agents/claude_code.py --url ${{ inputs.url }}"
+            [ -n "${{ inputs.model }}" ] && CLIENT="$CLIENT --model ${{ inputs.model }}"
+            ORACLE=
+          fi
+          python benchmark/run.py run --tasks tasks.json --client "$CLIENT" $ORACLE \
+            --repeats "${{ inputs.repeats }}" \
+            --label "${{ inputs.client }} ${{ inputs.model }} @ ${{ github.sha }}" \
+            --out benchmark-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-${{ inputs.client }}-${{ github.run_id }}
+          path: |
+            benchmark-report.json
+            tasks.json

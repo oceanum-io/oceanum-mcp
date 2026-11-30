@@ -5,3 +5,8 @@ uv.lock
 
 # Local-only deployment scripts
 deploy_cloudrun*.sh
+
+# Benchmark task files hold the answers; reports are run artefacts (#46).
+benchmark/**/*.json
+tasks*.json
+*report*.json
