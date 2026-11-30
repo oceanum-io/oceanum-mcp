@@ -9,6 +9,10 @@ SERVER_REGISTRY = {
     "datamesh": "oceanum_mcp.servers.datamesh.server",
     "storage": "oceanum_mcp.servers.storage.server",
     "combined": "oceanum_mcp.servers.combined.server",
+    # Opt-in: the only server with storage write/delete tools. Never mounted
+    # by combined; hosted at its own path (/storage-write) so a client
+    # connector has to be added deliberately (oceanum-mcp#42).
+    "storage-write": "oceanum_mcp.servers.storage_write.server",
 }
 
 
@@ -61,7 +65,10 @@ def main():
         choices=list(SERVER_REGISTRY.keys()),
         nargs="?",
         default="combined",
-        help="Which MCP server to run (default: combined)",
+        help=(
+            "Which MCP server to run (default: combined). Every server but "
+            "storage-write is read-only for storage."
+        ),
     )
     parser.add_argument(
         "--list",
