@@ -174,6 +174,7 @@ retry with a supported version; GitHub Copilot did so and connected.
 | `OCEANUM_DOMAIN`              | No       | Override the base domain for all services (default: `oceanum.io`)               |
 | `OCEANUM_ADMIN_SERVICE`       | No       | Admin service URL, which serves datasource notices; must be an `https://` origin (or `http://localhost`/`127.0.0.1`) with no user info, path, query or fragment, else notices are off. Unset, it is `https://admin.oceanum.io` or `https://admin.oceanum.tech` for those Datamesh services, and there are no notices with any other Datamesh service |
 | `OCEANUM_MCP_DISABLE_NOTICES` | No       | `1`/`true`/`yes`/`on` to stop `get_datasource_info` looking up datasource notices (`get_datasource_notices` still works) |
+| `OCEANUM_MCP_SEMANTIC_FILE`   | No       | Path to a semantic catalogue bundle (JSON, as written by `scripts/sync_semantic.py`) to use instead of the bundled one |
 | `OCEANUM_MCP_READ_ONLY`       | No       | `1`/`true`/`yes`/`on` to disable write tools (`update_metadata`, storage `write_file`/`delete_file`); any value other than these or `0`/`false`/`no`/`off` stops the server at startup |
 | `OCEANUM_MCP_MAX_INLINE_BYTES`| No       | Max staged result size returned inline by `query_data` (default 50,000,000)     |
 | `OCEANUM_MCP_MAX_INLINE_ROWS` | No       | Max rows/records previewed inline before truncation (default 100)               |
@@ -342,6 +343,54 @@ The intended workflow is: `search_catalog` → `get_datasource_info` → `stage_
 (dry run: learn the result size without downloading) → `query_data` for small
 results inline, or `export_query` to write large results to a file that analysis
 code reads directly.
+
+### Semantic catalogue: units, conventions and valid aggregations
+
+Datasources documented in
+[oceanum-io/datasource-description](https://github.com/oceanum-io/datasource-description)
+can carry a semantic sidecar (`semantic/<datasource_id>.yaml`): CF names,
+units, direction conventions, vertical datums, caveats and which
+aggregations are physically valid for each variable. This package ships a
+snapshot of them (`src/oceanum_mcp/semantic_data/catalogue.json`, refreshed
+with `python scripts/sync_semantic.py <datasource-description checkout>`);
+`OCEANUM_MCP_SEMANTIC_FILE` points the server at another bundle.
+
+For a datasource with a sidecar:
+
+- `get_datasource_info` adds a `semantic` block (compact in summary, the
+  whole sidecar in `detail="full"`): each variable's units, kind, CF name,
+  synonyms, direction convention and datum, the allowed aggregations per kind,
+  and the caveats to pass on to the user.
+- `search_catalog` matches variable synonyms (`swh`, `VHM0`, "significant wave
+  height"): they count as text matches, and a search with no time or bbox
+  filter adds sidecar datasources the catalog did not return, if the caller
+  can access them (`"matched_by": "variable synonym (semantic catalogue)"`).
+- `stage_query`, `query_data` and `export_query` **refuse** an aggregation,
+  resample or interpolation the sidecar forbids, before anything is staged,
+  with a tool error naming the allowed alternatives. Examples: `sum` over time
+  on `hs` (summed wave height is meaningless); a plain `mean`, a
+  `time_resample` mean or a linear point interpolation on a direction such as
+  `dpm` (use `time_resample="nearest"`, `geofilter_interp="nearest"`, or fetch
+  the values and compute a circular mean). With no `variables` named, every
+  variable is checked. An unspecified `time_resample` is checked as `mean`.
+
+Datasources without a sidecar behave exactly as before.
+
+### Answer tier and semantic coverage
+
+Every `stage_query`, `query_data` and `export_query` response carries these
+fields (the contract other Oceanum agents build on, defined in
+`oceanum_mcp/common/semantic.py`):
+
+| Field | Values | Meaning |
+|---|---|---|
+| `semantic_coverage` | `full`, `partial`, `none` | Whether the datasource has a sidecar covering every variable in the response (`full`), a sidecar missing some of them (`partial`, listed in `semantic_uncovered`), or no sidecar (`none`) |
+| `tier` | `governed`, `ungoverned` | `governed` when coverage is `full` and the request's aggregations were checked and passed; `ungoverned` otherwise. Clients badge answers with it |
+| `units` | `{variable: units}` | From the sidecar, else from the data's own `units` attributes when the response carries data |
+| `datasource_id` | string | The datasource queried |
+| `cycle_time` | ISO 8601 or `null` | Forecasts and nowcasts only: the forecast cycle the values come from. `null`, with `cycle_time_note`, when Datamesh does not report it |
+
+`get_datasource_info` carries `semantic_coverage` too.
 
 ### `search_catalog`
 

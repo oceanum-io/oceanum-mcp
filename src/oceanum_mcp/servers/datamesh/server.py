@@ -67,7 +67,7 @@ from oceanum.datamesh.utils import (
 )
 
 from oceanum_mcp import __version__
-from oceanum_mcp.common import notices
+from oceanum_mcp.common import notices, semantic
 from oceanum_mcp.common.client import get_datamesh_connector, resolve_credential
 from oceanum_mcp.common.config import (
     DEFAULT_MAX_INLINE_ROWS,
@@ -511,6 +511,32 @@ _RESOLVED_VARIABLES: ContextVar[dict[str, str] | None] = ContextVar(
     "_RESOLVED_VARIABLES", default=None
 )
 
+# What the current query/export call learnt from the data it fetched (units
+# attributes, the forecast cycle attribute), reported by _with_semantics
+# (oceanum-mcp#43).
+_RESULT_META: ContextVar[dict[str, Any] | None] = ContextVar(
+    "_RESULT_META", default=None
+)
+
+
+def _record_result_meta(data: Any) -> None:
+    """Note the units and forecast cycle attributes of fetched data."""
+    meta = _RESULT_META.get()
+    if meta is None or data is None:
+        return
+    try:
+        attrs = getattr(data, "attrs", None) or {}
+        if attrs.get("cycle"):
+            meta["cycle"] = str(attrs["cycle"])
+        if isinstance(data, xr.Dataset):
+            meta["units"] = {
+                str(name): str(var.attrs["units"])
+                for name, var in data.data_vars.items()
+                if var.attrs.get("units") not in (None, "")
+            }
+    except Exception:  # metadata only: never fail a query over it
+        logger.debug("result metadata not recorded", exc_info=True)
+
 
 def _run_bounded(fn: Callable[[], Any], datasource_id: str) -> Any:
     """fn() run in a daemon thread for at most SUGGEST_TIMEOUT seconds.
@@ -899,6 +925,69 @@ def _reporting_resolved_variables(tool: Callable[..., str]) -> Callable[..., str
         if not isinstance(payload, dict):
             return out
         return to_json({**payload, "resolved_variables": resolved})
+
+    return wrapper
+
+
+def _with_semantics(tool: Callable[..., str]) -> Callable[..., str]:
+    """Wrap a query tool with the semantic catalogue (oceanum-mcp#43).
+
+    Before the call: refuse (ToolError naming the allowed alternatives) an
+    aggregation, resample or interpolation the datasource's sidecar forbids.
+    After: add semantic_coverage, tier, units, datasource_id and, for
+    forecasts, cycle_time to the response (contract in
+    oceanum_mcp.common.semantic). Datasources without a sidecar run as before,
+    with semantic_coverage "none" and tier "ungoverned".
+    """
+    sig = inspect.signature(tool)
+
+    @wraps(tool)
+    def wrapper(*args: Any, **kwargs: Any) -> str:
+        bound = sig.bind(*args, **kwargs)
+        bound.apply_defaults()
+        a = bound.arguments
+        datasource_id = a["datasource_id"]
+        try:
+            fields = semantic.check_query(
+                datasource_id,
+                _unset_sentinel(a.get("variables")),
+                aggregate_operations=_unset_sentinel(a.get("aggregate_operations")),
+                aggregate_spatial=a.get("aggregate_spatial", True),
+                aggregate_temporal=a.get("aggregate_temporal", True),
+                time_resolution=_unset_sentinel(a.get("time_resolution")),
+                time_resample=_unset_sentinel(a.get("time_resample")),
+                geofilter_feature=_unset_sentinel(a.get("geofilter_feature")),
+                geofilter_interp=_unset_sentinel(a.get("geofilter_interp")),
+            )
+        except semantic.SemanticError as exc:
+            raise ToolError(str(exc)) from None
+        meta: dict[str, Any] = {}
+        token = _RESULT_META.set(meta)
+        try:
+            out = tool(*args, **kwargs)
+        finally:
+            _RESULT_META.reset(token)
+        try:
+            payload = json.loads(out)
+        except ValueError:
+            return out
+        if not isinstance(payload, dict) or "error" in payload:
+            return out
+        units = {**meta.get("units", {}), **fields.get("units", {})}
+        extra: dict[str, Any] = {"datasource_id": datasource_id, **fields}
+        if units:
+            extra["units"] = units
+        else:
+            extra.pop("units", None)
+        if semantic.is_forecast(datasource_id):
+            extra["cycle_time"] = meta.get("cycle")
+            if extra["cycle_time"] is None:
+                extra["cycle_time_note"] = (
+                    "Datamesh did not report the forecast cycle for this "
+                    "result; say the values come from the latest available "
+                    "cycle rather than naming one."
+                )
+        return to_json({**payload, **extra})
 
     return wrapper
 
@@ -1617,6 +1706,9 @@ def _matches_text(ds: Any, terms: list[list[str]]) -> bool:
     fields = [ds.id, ds.name, ds.description, *(ds.tags or []), *(ds.labels or [])]
     if isinstance(data_vars, dict):
         fields += list(data_vars)
+    # Variable synonyms, long and CF names from the semantic catalogue
+    # (oceanum-mcp#43): "swh" or "VHM0" finds a datasource whose variable is hs.
+    fields += semantic.search_labels(str(ds.id))
     forms = {
         form for f in fields if f for w in _words(str(f)) for form in _word_forms(w)
     }
@@ -1624,6 +1716,26 @@ def _matches_text(ds: Any, terms: list[list[str]]) -> bool:
         all(any(form in forms for form in _word_forms(w)) for w in group)
         for group in terms
     )
+
+
+def _add_synonym_matches(
+    conn: Connector, datasources: list[Any], search: str, limit: int
+) -> tuple[list[Any], set[str]]:
+    """Datasources whose semantic sidecar matches the search on a variable
+    synonym but which the catalog search did not return (it does not know
+    the synonyms). Each is fetched with the caller's credentials, so one the
+    caller cannot access is never listed. Best effort and bounded."""
+    terms = _search_terms(search)
+    have = {str(ds.id) for ds in datasources}
+    added: set[str] = set()
+    for ds_id in semantic.synonym_matches(terms, _word_forms, _words):
+        if ds_id in have or len(datasources) >= limit:
+            continue
+        ds = _run_bounded(partial(conn.get_datasource, ds_id), ds_id)
+        if ds is not None:
+            datasources.append(ds)
+            added.add(ds_id)
+    return datasources, added
 
 
 def search_catalog(
@@ -1682,6 +1794,11 @@ def search_catalog(
     )
 
     datasources = [ds for ds in catalog if ds is not None]
+    synonym_added: set[str] = set()
+    if search and not (timefilter or geofilter) and len(datasources) < limit:
+        datasources, synonym_added = _add_synonym_matches(
+            conn, datasources, search, limit
+        )
     # The catalog ranks by fuzzy similarity and returns results however
     # poorly they match (OCE-359): count the ones that contain the text. The
     # count is only a signal; no result is dropped for failing it, but with
@@ -1703,6 +1820,9 @@ def search_catalog(
         for result, hit in zip(results, hits):
             if not hit:
                 result["text_match"] = False
+    for result in results:
+        if result.get("id") in synonym_added:
+            result["matched_by"] = "variable synonym (semantic catalogue)"
     shown = _within_budget(results, SEARCH_BUDGET_CHARS[detail])
     omitted = len(results) - shown
     out: dict[str, Any] = {"count": shown}
@@ -1806,12 +1926,18 @@ def get_datasource_info(
             from_metadata=True,
         )
     notice_fields = notice_lookup.fields()
+    # Units, conventions and permitted aggregations from the semantic
+    # catalogue (oceanum-mcp#43); just semantic_coverage "none" without one.
+    semantic_fields = semantic.info_block(datasource_id, detail)
     if detail == "full":
         record = format_datasource(ds)
     else:
         record = format_datasource_bounded(
-            ds, reserve=notices.reserved_chars(notice_fields)
+            ds,
+            reserve=notices.reserved_chars(notice_fields)
+            + len(to_compact_json(semantic_fields)),
         )
+    record.update(semantic_fields)
     # Notices first, so a client that truncates long output still sees them;
     # merge keeps the record from overriding or posing as them.
     return to_compact_json(notices.merge(notice_fields, record))
@@ -2190,6 +2316,7 @@ def query_data(
         # the SDK's internal re-stage, is held to the stage timeout.
         with _gateway_timeout(conn, "query"), _captured_warnings(warnings):
             data = conn.query(sent, use_dask=use_dask)
+            _record_result_meta(data)
             full_records = _record_count(data)
             limit_note = None
             if client_limit is not None and data is not None:
@@ -2773,6 +2900,7 @@ def export_query(
         with bound, _captured_warnings(warnings):
             # Datasets stream chunk-wise from lazy zarr; frames download fully.
             data = conn.query(sent, use_dask=is_dataset)
+            _record_result_meta(data)
     except _DATAMESH_ERRORS as exc:
         return _error_json(
             conn,
@@ -2903,6 +3031,11 @@ _append_doc_sections(
     Returns:
         JSON with staged flag, container type, size_bytes, domain_length,
         the canonical query, and a recommendation for the next step.
+        Every response also carries semantic_coverage, tier, units,
+        datasource_id and, for forecasts, cycle_time. An aggregation,
+        resample or interpolation the datasource's semantic catalogue forbids
+        (e.g. sum of hs over time, an arithmetic mean of a direction) is
+        refused with the allowed alternatives; nothing is run.
     """,
 )
 _append_doc_sections(
@@ -2916,6 +3049,11 @@ _append_doc_sections(
         structure summary, explicit truncated/lazy flags, preview/returned/
         total record counts, staged size, any limit_note, and any server
         warnings.
+        Every response also carries semantic_coverage, tier, units,
+        datasource_id and, for forecasts, cycle_time. An aggregation,
+        resample or interpolation the datasource's semantic catalogue forbids
+        (e.g. sum of hs over time, an arithmetic mean of a direction) is
+        refused with the allowed alternatives; nothing is run.
     """,
 )
 _append_doc_sections(
@@ -2936,15 +3074,24 @@ _append_doc_sections(
         An unconfirmed export above 1 GB returns a refused object with
         confirmation_required, the format, and export_size_bytes (the value
         to confirm).
+        Every response also carries semantic_coverage, tier, units,
+        datasource_id and, for forecasts, cycle_time. An aggregation,
+        resample or interpolation the datasource's semantic catalogue forbids
+        (e.g. sum of hs over time, an arithmetic mean of a direction) is
+        refused with the allowed alternatives; nothing is run.
     """,
 )
 
 # Wrapped so a response reports variables resolved by CF standard_name
 # (OCE-303); functools.wraps keeps the signature and docstring FastMCP parses.
+# _with_semantics refuses physically invalid aggregations and adds units,
+# tier and coverage (oceanum-mcp#43).
 stage_query = mcp.tool(annotations=READ_TOOL)(
-    _reporting_resolved_variables(stage_query)
+    _reporting_resolved_variables(_with_semantics(stage_query))
 )
-query_data = mcp.tool(annotations=READ_TOOL)(_reporting_resolved_variables(query_data))
+query_data = mcp.tool(annotations=READ_TOOL)(
+    _reporting_resolved_variables(_with_semantics(query_data))
+)
 export_query = mcp.tool(
     annotations={
         "readOnlyHint": False,
@@ -2952,7 +3099,7 @@ export_query = mcp.tool(
         "idempotentHint": True,
         "openWorldHint": True,
     }
-)(_reporting_resolved_variables(export_query))
+)(_reporting_resolved_variables(_with_semantics(export_query)))
 
 
 @mcp.tool(annotations=READ_TOOL)

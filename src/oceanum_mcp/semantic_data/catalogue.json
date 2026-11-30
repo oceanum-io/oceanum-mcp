@@ -1,0 +1,1062 @@
+{
+ "source": "oceanum-io/datasource-description semantic/",
+ "source_revision": "cd4042977a38757cd14ee3b4feedd1cf8e14bfeb",
+ "profiles": {
+  "schema_version": "1.0",
+  "ops": [
+   "mean",
+   "min",
+   "max",
+   "std",
+   "sum",
+   "median",
+   "quantile",
+   "circular_mean",
+   "nearest",
+   "linear"
+  ],
+  "profiles": {
+   "state": {
+    "description": "Intensive state variable (wave height, period, wavelength, depth, fraction). Averages and extremes are meaningful; sums are not (Hs summed over time has no physical meaning).",
+    "time": {
+     "allowed": [
+      "mean",
+      "min",
+      "max",
+      "std",
+      "median",
+      "quantile",
+      "nearest",
+      "linear"
+     ],
+     "forbidden": [
+      "sum",
+      "circular_mean"
+     ]
+    },
+    "space": {
+     "allowed": [
+      "mean",
+      "min",
+      "max",
+      "std",
+      "median",
+      "quantile",
+      "nearest",
+      "linear"
+     ],
+     "forbidden": [
+      "sum",
+      "circular_mean"
+     ]
+    }
+   },
+   "direction": {
+    "description": "Angle on a circle (degrees). An arithmetic mean of 350 and 10 gives 180 instead of 0, so only a circular (vector) mean is valid, and linear interpolation across north is wrong. Extremes, spreads and quantiles of raw angles are not meaningful.",
+    "time": {
+     "allowed": [
+      "circular_mean",
+      "nearest"
+     ],
+     "forbidden": [
+      "mean",
+      "min",
+      "max",
+      "std",
+      "sum",
+      "median",
+      "quantile",
+      "linear"
+     ]
+    },
+    "space": {
+     "allowed": [
+      "circular_mean",
+      "nearest"
+     ],
+     "forbidden": [
+      "mean",
+      "min",
+      "max",
+      "std",
+      "sum",
+      "median",
+      "quantile",
+      "linear"
+     ]
+    }
+   },
+   "vector_component": {
+    "description": "Cartesian component of a vector (eastward/northward wind or current). Component means give the vector mean; sums are not meaningful. Speed and direction must be derived from the components, not averaged directly.",
+    "time": {
+     "allowed": [
+      "mean",
+      "min",
+      "max",
+      "std",
+      "median",
+      "quantile",
+      "nearest",
+      "linear"
+     ],
+     "forbidden": [
+      "sum",
+      "circular_mean"
+     ]
+    },
+    "space": {
+     "allowed": [
+      "mean",
+      "min",
+      "max",
+      "std",
+      "median",
+      "quantile",
+      "nearest",
+      "linear"
+     ],
+     "forbidden": [
+      "sum",
+      "circular_mean"
+     ]
+    }
+   },
+   "static": {
+    "description": "Field that does not vary in time (bathymetry). Time aggregation returns the field unchanged; sums are not meaningful.",
+    "time": {
+     "allowed": [
+      "mean",
+      "min",
+      "max",
+      "median",
+      "quantile",
+      "nearest",
+      "linear"
+     ],
+     "forbidden": [
+      "sum",
+      "std",
+      "circular_mean"
+     ]
+    },
+    "space": {
+     "allowed": [
+      "mean",
+      "min",
+      "max",
+      "std",
+      "median",
+      "quantile",
+      "nearest",
+      "linear"
+     ],
+     "forbidden": [
+      "sum",
+      "circular_mean"
+     ]
+    }
+   },
+   "mask": {
+    "description": "Binary or categorical flag (land mask, status map). min/max act as all/any and mean gives a fraction; sums, spreads and interpolation are not meaningful.",
+    "time": {
+     "allowed": [
+      "min",
+      "max",
+      "mean",
+      "nearest"
+     ],
+     "forbidden": [
+      "sum",
+      "std",
+      "median",
+      "quantile",
+      "circular_mean",
+      "linear"
+     ]
+    },
+    "space": {
+     "allowed": [
+      "min",
+      "max",
+      "mean",
+      "nearest"
+     ],
+     "forbidden": [
+      "sum",
+      "std",
+      "median",
+      "quantile",
+      "circular_mean",
+      "linear"
+     ]
+    }
+   }
+  }
+ },
+ "sidecars": {
+  "oceanum_global_multiscale_tidegrid_timeseries": {
+   "schema_version": "1.0",
+   "datasource_id": "oceanum_global_multiscale_tidegrid_timeseries",
+   "doc": "oceanum_global_tide.md",
+   "time_kind": "prediction",
+   "update_cadence": null,
+   "time_step": "PT1H",
+   "coverage": {
+    "bbox": [
+     -180.0,
+     -90.0,
+     180.0,
+     90.0
+    ],
+    "period": {
+     "start": "1970-01-01",
+     "end": null
+    }
+   },
+   "caveats": [
+    "Astronomical tide only: no storm surge, wind setup, waves or river flow. Observed water levels will differ.",
+    "Reconstructed from 14 harmonic constituents with nodal corrections, so any past or future time is a prediction, not a measurement.",
+    "400 m resolution near coasts (about 1000 regional domains); elsewhere the 1/30 degree TPXO9-atlas v5 is interpolated.",
+    "Currents are depth-averaged (barotropic). Cells shallower than 2 m are land.",
+    "time_step is the default; any resolution can be requested."
+   ],
+   "todo": [
+    "The Datamesh record's details URL points to https://oceanum.io/ instead of https://datasets.oceanum.io/oceanum_global_tide.html.",
+    "Datamesh standard_name attributes for h_ts, u_ts, v_ts are not CF names; the CF names here come from the doc."
+   ],
+   "variables": [
+    {
+     "name": "h_ts",
+     "standard_name": "tidal_sea_surface_height_above_mean_sea_level",
+     "long_name": "tidal elevation",
+     "units": "m",
+     "kind": "state",
+     "vertical_datum": "MSL",
+     "synonyms": [
+      "tide",
+      "tidal elevation",
+      "tide height",
+      "water level",
+      "eta"
+     ]
+    },
+    {
+     "name": "u_ts",
+     "standard_name": "eastward_sea_water_velocity",
+     "long_name": "depth-averaged tidal eastward velocity",
+     "units": "m s-1",
+     "kind": "vector_component",
+     "synonyms": [
+      "u",
+      "tidal current u",
+      "eastward current"
+     ]
+    },
+    {
+     "name": "v_ts",
+     "standard_name": "northward_sea_water_velocity",
+     "long_name": "depth-averaged tidal northward velocity",
+     "units": "m s-1",
+     "kind": "vector_component",
+     "synonyms": [
+      "v",
+      "tidal current v",
+      "northward current"
+     ]
+    },
+    {
+     "name": "dep",
+     "standard_name": "sea_floor_depth_below_mean_sea_level",
+     "long_name": "bathymetry",
+     "units": "m",
+     "kind": "static",
+     "vertical_datum": "MSL",
+     "synonyms": [
+      "depth",
+      "bathymetry"
+     ]
+    },
+    {
+     "name": "landmask",
+     "standard_name": "land_binary_mask",
+     "long_name": "land mask (1 = land, 0 = sea)",
+     "units": "1",
+     "kind": "mask",
+     "valid_min": 0,
+     "valid_max": 1
+    }
+   ]
+  },
+  "oceanum_wave_gfs_nz_grid": {
+   "schema_version": "1.0",
+   "datasource_id": "oceanum_wave_gfs_nz_grid",
+   "doc": "oceanum_new_zealand_wave_forecast.md",
+   "time_kind": "forecast",
+   "update_cadence": "PT6H",
+   "cycles_utc": [
+    0,
+    6,
+    12,
+    18
+   ],
+   "forecast_horizon": "P7D",
+   "time_step": "PT1H",
+   "coverage": {
+    "bbox": [
+     165.0,
+     -48.0,
+     180.0,
+     -34.0
+    ],
+    "period": {
+     "archive": "P7D"
+    }
+   },
+   "caveats": [
+    "Values come from one GFS forecast cycle: state the cycle time with any answer.",
+    "5 km parent grid: harbours and nearshore sites are better served by the nested domains (Auckland, Taranaki, Otago, Hawke Bay).",
+    "Only the last 7 days of forecasts are archived; for older periods use the hindcast oceanum_wave_nz_era5_v1_grid.",
+    "Directions are nautical, the direction waves or wind come from."
+   ],
+   "variables": [
+    {
+     "name": "hs",
+     "standard_name": "sea_surface_wave_significant_height",
+     "long_name": "significant height of wind and swell waves",
+     "units": "m",
+     "kind": "state",
+     "valid_min": 0,
+     "synonyms": [
+      "Hs",
+      "swh",
+      "VHM0",
+      "Hm0",
+      "significant wave height",
+      "wave height"
+     ]
+    },
+    {
+     "name": "hsea",
+     "long_name": "significant height of wind waves under 8 seconds period",
+     "units": "m",
+     "kind": "state",
+     "valid_min": 0,
+     "synonyms": [
+      "sea height",
+      "wind sea height"
+     ]
+    },
+    {
+     "name": "hswe",
+     "long_name": "significant height of swell waves above 8 seconds period",
+     "units": "m",
+     "kind": "state",
+     "valid_min": 0,
+     "synonyms": [
+      "swell height"
+     ]
+    },
+    {
+     "name": "tps",
+     "standard_name": "sea_surface_wave_period_at_variance_spectral_density_maximum",
+     "long_name": "smooth relative peak wave period of wind and swell waves",
+     "units": "s",
+     "kind": "state",
+     "synonyms": [
+      "Tp",
+      "tp",
+      "peak period"
+     ]
+    },
+    {
+     "names": [
+      "tpssea",
+      "tpsswe"
+     ],
+     "long_name": "smooth relative peak period of wind waves below / swell above 8 seconds period",
+     "units": "s",
+     "kind": "state"
+    },
+    {
+     "name": "tm01",
+     "standard_name": "sea_surface_wave_mean_period_from_variance_spectral_density_first_frequency_moment",
+     "long_name": "mean absolute wave period from the first frequency moment",
+     "units": "s",
+     "kind": "state",
+     "synonyms": [
+      "Tm01",
+      "Tm",
+      "mean period"
+     ]
+    },
+    {
+     "name": "tm02",
+     "standard_name": "sea_surface_wave_mean_period_from_variance_spectral_density_second_frequency_moment",
+     "long_name": "mean absolute wave period from the second frequency moment",
+     "units": "s",
+     "kind": "state",
+     "synonyms": [
+      "Tm02",
+      "Tz",
+      "zero-crossing period"
+     ]
+    },
+    {
+     "name": "dpm",
+     "standard_name": "sea_surface_wave_from_direction_at_variance_spectral_density_maximum",
+     "long_name": "mean direction at the spectral peak of wind and swell waves",
+     "units": "degree",
+     "kind": "direction",
+     "direction_convention": {
+      "sense": "from",
+      "reference": "nautical"
+     },
+     "synonyms": [
+      "Dp",
+      "dp",
+      "peak direction",
+      "wave direction"
+     ]
+    },
+    {
+     "names": [
+      "dpmsea",
+      "dpmswe"
+     ],
+     "long_name": "mean direction at the spectral peak of wind waves below / swell above 8 seconds period",
+     "units": "degree",
+     "kind": "direction",
+     "direction_convention": {
+      "sense": "from",
+      "reference": "nautical"
+     }
+    },
+    {
+     "names": [
+      "pdir0",
+      "pdir1",
+      "pdir2",
+      "pdir3"
+     ],
+     "long_name": "mean direction of watershed partitions 0 (wind sea) to 3 (tertiary swell)",
+     "units": "degree",
+     "kind": "direction",
+     "direction_convention": {
+      "sense": "from",
+      "reference": "nautical"
+     }
+    },
+    {
+     "name": "dspr",
+     "standard_name": "sea_surface_wave_directional_spread",
+     "long_name": "directional spreading of wind and swell waves",
+     "units": "degree",
+     "kind": "state",
+     "synonyms": [
+      "directional spread"
+     ]
+    },
+    {
+     "names": [
+      "pdspr0",
+      "pdspr1",
+      "pdspr2",
+      "pdspr3"
+     ],
+     "long_name": "directional spreading of watershed partitions 0 to 3",
+     "units": "degree",
+     "kind": "state"
+    },
+    {
+     "name": "fspr",
+     "long_name": "normalised width of the frequency spectrum of wind and swell waves",
+     "units": "1",
+     "kind": "state"
+    },
+    {
+     "names": [
+      "phs0",
+      "phs1",
+      "phs2",
+      "phs3"
+     ],
+     "long_name": "significant height of watershed partitions 0 (wind sea) to 3 (tertiary swell)",
+     "units": "m",
+     "kind": "state",
+     "valid_min": 0
+    },
+    {
+     "names": [
+      "ptp0",
+      "ptp1",
+      "ptp2",
+      "ptp3"
+     ],
+     "long_name": "peak period of watershed partitions 0 to 3",
+     "units": "s",
+     "kind": "state"
+    },
+    {
+     "names": [
+      "pwlen0",
+      "pwlen1",
+      "pwlen2",
+      "pwlen3"
+     ],
+     "long_name": "mean wavelength of watershed partitions 0 to 3",
+     "units": "m",
+     "kind": "state"
+    },
+    {
+     "name": "xwnd",
+     "standard_name": "eastward_wind",
+     "long_name": "eastward component of wind velocity at 10 m",
+     "units": "m s-1",
+     "kind": "vector_component",
+     "synonyms": [
+      "u10",
+      "uwnd"
+     ]
+    },
+    {
+     "name": "ywnd",
+     "standard_name": "northward_wind",
+     "long_name": "northward component of wind velocity at 10 m",
+     "units": "m s-1",
+     "kind": "vector_component",
+     "synonyms": [
+      "v10",
+      "vwnd"
+     ]
+    },
+    {
+     "name": "depth",
+     "standard_name": "sea_floor_depth_below_sea_surface",
+     "long_name": "depth below sea surface",
+     "units": "m",
+     "kind": "state",
+     "vertical_datum": "sea_surface",
+     "synonyms": [
+      "water depth"
+     ]
+    },
+    {
+     "name": "botl",
+     "standard_name": "sea_floor_depth_below_mean_sea_level",
+     "long_name": "depth below mean sea level",
+     "units": "m",
+     "kind": "static",
+     "vertical_datum": "MSL",
+     "synonyms": [
+      "bathymetry"
+     ]
+    }
+   ]
+  },
+  "oceanum_wave_glob05_gfs_grid": {
+   "schema_version": "1.0",
+   "datasource_id": "oceanum_wave_glob05_gfs_grid",
+   "doc": "oceanum_global_wave_forecast.md",
+   "time_kind": "forecast",
+   "update_cadence": "PT6H",
+   "forecast_horizon": "P10D",
+   "time_step": "PT3H",
+   "coverage": {
+    "bbox": [
+     0.0,
+     -77.5,
+     360.0,
+     77.5
+    ],
+    "period": {
+     "archive": "P30D"
+    }
+   },
+   "caveats": [
+    "Values come from one GFS forecast cycle: state the cycle time with any answer.",
+    "0.5 degree (~50 km) global grid: coastal, sheltered and island-shadowed sites are poorly resolved; prefer a regional forecast where one exists.",
+    "Partitions 0-2 only (wind sea, primary and secondary swell).",
+    "Directions are the direction waves or wind come from."
+   ],
+   "todo": [
+    "forecast_horizon: the doc says 10 days, but the live time axis has 57 steps of 3 h (7 days) and the record's cycle attribute is 2026-02-11. Confirm the horizon and that the datasource still updates.",
+    "cycles_utc: the doc says 6-hourly updates but not the cycle hours.",
+    "archive P30D is from the live Datamesh description; the doc does not state it.",
+    "The doc lists tp, which Datamesh does not serve for this datasource; fix the doc.",
+    "Datamesh standard_name for t02 (wind_wave mean period) and dp (peak_direction) differs from the doc's CF names used here; fix the dataset attributes."
+   ],
+   "variables": [
+    {
+     "name": "hs",
+     "standard_name": "sea_surface_wave_significant_height",
+     "long_name": "significant height of wind and swell waves",
+     "units": "m",
+     "kind": "state",
+     "valid_min": 0,
+     "synonyms": [
+      "Hs",
+      "swh",
+      "VHM0",
+      "Hm0",
+      "significant wave height",
+      "wave height"
+     ]
+    },
+    {
+     "name": "fp",
+     "long_name": "peak frequency",
+     "units": "s-1",
+     "kind": "state",
+     "synonyms": [
+      "peak frequency"
+     ]
+    },
+    {
+     "name": "t02",
+     "standard_name": "sea_surface_wave_mean_period_from_variance_spectral_density_second_frequency_moment",
+     "long_name": "mean wave period Tm02",
+     "units": "s",
+     "kind": "state",
+     "synonyms": [
+      "Tm02",
+      "Tz",
+      "tm02",
+      "zero-crossing period"
+     ]
+    },
+    {
+     "name": "lm",
+     "long_name": "mean wave length",
+     "units": "m",
+     "kind": "state",
+     "synonyms": [
+      "wavelength"
+     ]
+    },
+    {
+     "name": "dir",
+     "standard_name": "sea_surface_wave_from_direction",
+     "long_name": "mean wave direction",
+     "units": "degree",
+     "kind": "direction",
+     "direction_convention": {
+      "sense": "from",
+      "reference": "nautical"
+     },
+     "synonyms": [
+      "Dm",
+      "mean direction"
+     ]
+    },
+    {
+     "name": "dp",
+     "standard_name": "sea_surface_wave_from_direction_at_variance_spectral_density_maximum",
+     "long_name": "peak wave direction",
+     "units": "degree",
+     "kind": "direction",
+     "direction_convention": {
+      "sense": "from",
+      "reference": "nautical"
+     },
+     "synonyms": [
+      "Dp",
+      "dpm",
+      "peak direction"
+     ]
+    },
+    {
+     "name": "spr",
+     "standard_name": "sea_surface_wave_directional_spread",
+     "long_name": "mean directional spread",
+     "units": "degree",
+     "kind": "state",
+     "synonyms": [
+      "dspr",
+      "directional spread"
+     ]
+    },
+    {
+     "names": [
+      "phs0",
+      "phs1",
+      "phs2"
+     ],
+     "long_name": "significant height of partitions 0 (wind sea) to 2 (secondary swell)",
+     "units": "m",
+     "kind": "state",
+     "valid_min": 0
+    },
+    {
+     "names": [
+      "ptp0",
+      "ptp1",
+      "ptp2"
+     ],
+     "long_name": "peak period of partitions 0 to 2",
+     "units": "s",
+     "kind": "state"
+    },
+    {
+     "names": [
+      "pt02c0",
+      "pt02c1",
+      "pt02c2"
+     ],
+     "long_name": "mean period T02 of partitions 0 to 2",
+     "units": "s",
+     "kind": "state"
+    },
+    {
+     "names": [
+      "pdir0",
+      "pdir1",
+      "pdir2"
+     ],
+     "long_name": "mean direction of partitions 0 to 2",
+     "units": "degree",
+     "kind": "direction",
+     "direction_convention": {
+      "sense": "from",
+      "reference": "nautical"
+     }
+    },
+    {
+     "names": [
+      "pdp0",
+      "pdp1",
+      "pdp2"
+     ],
+     "long_name": "peak direction of partitions 0 to 2",
+     "units": "degree",
+     "kind": "direction",
+     "direction_convention": {
+      "sense": "from",
+      "reference": "nautical"
+     }
+    },
+    {
+     "names": [
+      "pws0",
+      "pws1",
+      "pws2"
+     ],
+     "long_name": "wind sea fraction of partitions 0 to 2",
+     "units": "1",
+     "kind": "state",
+     "valid_min": 0,
+     "valid_max": 1
+    },
+    {
+     "name": "uwnd",
+     "standard_name": "eastward_wind",
+     "long_name": "eastward wind component at 10 m",
+     "units": "m s-1",
+     "kind": "vector_component",
+     "synonyms": [
+      "u10",
+      "xwnd"
+     ]
+    },
+    {
+     "name": "vwnd",
+     "standard_name": "northward_wind",
+     "long_name": "northward wind component at 10 m",
+     "units": "m s-1",
+     "kind": "vector_component",
+     "synonyms": [
+      "v10",
+      "ywnd"
+     ]
+    },
+    {
+     "name": "ice",
+     "standard_name": "sea_ice_area_fraction",
+     "long_name": "sea ice concentration",
+     "units": "1",
+     "kind": "state",
+     "valid_min": 0,
+     "valid_max": 1,
+     "synonyms": [
+      "sea ice"
+     ]
+    },
+    {
+     "name": "dpt",
+     "standard_name": "sea_floor_depth_below_sea_surface",
+     "long_name": "depth below sea surface",
+     "units": "m",
+     "kind": "state",
+     "vertical_datum": "sea_surface",
+     "synonyms": [
+      "depth",
+      "water depth"
+     ]
+    },
+    {
+     "name": "MAPSTA",
+     "long_name": "status map",
+     "units": "1",
+     "kind": "mask"
+    }
+   ]
+  },
+  "oceanum_wave_nz_era5_v1_grid": {
+   "schema_version": "1.0",
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "doc": "oceanum_new_zealand_wave_hindcast.md",
+   "time_kind": "hindcast",
+   "update_cadence": null,
+   "time_step": "PT3H",
+   "coverage": {
+    "bbox": [
+     165.0,
+     -48.0,
+     180.0,
+     -34.0
+    ],
+    "period": {
+     "start": "1979-02-01",
+     "end": null
+    }
+   },
+   "caveats": [
+    "Model hindcast (SWAN forced by ERA5 winds), not observations; calibrated against satellite altimetry.",
+    "3-hourly output: peaks shorter than 3 hours can be missed.",
+    "5 km grid: harbours and nearshore sites are poorly resolved.",
+    "Directions are nautical, the direction waves or wind come from."
+   ],
+   "todo": [
+    "update_cadence: the doc says 'Feb 1979 - Updating' but gives no cadence; confirm with the hindcast config.",
+    "qb (fraction of breaking waves) and fspr are served by Datamesh but missing from the doc's Table 2; add them to the doc, then here."
+   ],
+   "variables": [
+    {
+     "name": "hs",
+     "standard_name": "sea_surface_wave_significant_height",
+     "long_name": "significant height of wind and swell waves",
+     "units": "m",
+     "kind": "state",
+     "valid_min": 0,
+     "synonyms": [
+      "Hs",
+      "swh",
+      "VHM0",
+      "Hm0",
+      "significant wave height",
+      "wave height"
+     ]
+    },
+    {
+     "name": "hsea",
+     "long_name": "significant height of wind waves under 8 seconds period",
+     "units": "m",
+     "kind": "state",
+     "valid_min": 0,
+     "synonyms": [
+      "sea height",
+      "wind sea height"
+     ]
+    },
+    {
+     "name": "hswe",
+     "long_name": "significant height of swell waves above 8 seconds period",
+     "units": "m",
+     "kind": "state",
+     "valid_min": 0,
+     "synonyms": [
+      "swell height"
+     ]
+    },
+    {
+     "name": "tps",
+     "standard_name": "sea_surface_wave_period_at_variance_spectral_density_maximum",
+     "long_name": "smooth relative peak wave period of wind and swell waves",
+     "units": "s",
+     "kind": "state",
+     "synonyms": [
+      "Tp",
+      "tp",
+      "peak period"
+     ]
+    },
+    {
+     "names": [
+      "tpssea",
+      "tpsswe"
+     ],
+     "long_name": "smooth relative peak period of wind waves below / swell above 8 seconds period",
+     "units": "s",
+     "kind": "state"
+    },
+    {
+     "name": "tm01",
+     "standard_name": "sea_surface_wave_mean_period_from_variance_spectral_density_first_frequency_moment",
+     "long_name": "mean absolute wave period from the first frequency moment",
+     "units": "s",
+     "kind": "state",
+     "synonyms": [
+      "Tm01",
+      "Tm",
+      "mean period"
+     ]
+    },
+    {
+     "name": "tm02",
+     "standard_name": "sea_surface_wave_mean_period_from_variance_spectral_density_second_frequency_moment",
+     "long_name": "mean absolute wave period from the second frequency moment",
+     "units": "s",
+     "kind": "state",
+     "synonyms": [
+      "Tm02",
+      "Tz",
+      "zero-crossing period"
+     ]
+    },
+    {
+     "name": "dpm",
+     "standard_name": "sea_surface_wave_from_direction_at_variance_spectral_density_maximum",
+     "long_name": "mean direction at the spectral peak of wind and swell waves",
+     "units": "degree",
+     "kind": "direction",
+     "direction_convention": {
+      "sense": "from",
+      "reference": "nautical"
+     },
+     "synonyms": [
+      "Dp",
+      "dp",
+      "peak direction",
+      "wave direction"
+     ]
+    },
+    {
+     "names": [
+      "dpmsea",
+      "dpmswe"
+     ],
+     "long_name": "mean direction at the spectral peak of wind waves below / swell above 8 seconds period",
+     "units": "degree",
+     "kind": "direction",
+     "direction_convention": {
+      "sense": "from",
+      "reference": "nautical"
+     }
+    },
+    {
+     "names": [
+      "pdir0",
+      "pdir1",
+      "pdir2",
+      "pdir3"
+     ],
+     "long_name": "mean direction of watershed partitions 0 (wind sea) to 3 (tertiary swell)",
+     "units": "degree",
+     "kind": "direction",
+     "direction_convention": {
+      "sense": "from",
+      "reference": "nautical"
+     }
+    },
+    {
+     "name": "dspr",
+     "standard_name": "sea_surface_wave_directional_spread",
+     "long_name": "directional spreading of wind and swell waves",
+     "units": "degree",
+     "kind": "state",
+     "synonyms": [
+      "directional spread"
+     ]
+    },
+    {
+     "names": [
+      "pdspr0",
+      "pdspr1",
+      "pdspr2",
+      "pdspr3"
+     ],
+     "long_name": "directional spreading of watershed partitions 0 to 3",
+     "units": "degree",
+     "kind": "state"
+    },
+    {
+     "names": [
+      "phs0",
+      "phs1",
+      "phs2",
+      "phs3"
+     ],
+     "long_name": "significant height of watershed partitions 0 (wind sea) to 3 (tertiary swell)",
+     "units": "m",
+     "kind": "state",
+     "valid_min": 0
+    },
+    {
+     "names": [
+      "ptp0",
+      "ptp1",
+      "ptp2",
+      "ptp3"
+     ],
+     "long_name": "peak period of watershed partitions 0 to 3",
+     "units": "s",
+     "kind": "state"
+    },
+    {
+     "names": [
+      "pwlen0",
+      "pwlen1",
+      "pwlen2",
+      "pwlen3"
+     ],
+     "long_name": "mean wavelength of watershed partitions 0 to 3",
+     "units": "m",
+     "kind": "state"
+    },
+    {
+     "name": "xwnd",
+     "standard_name": "eastward_wind",
+     "long_name": "eastward component of wind velocity at 10 m",
+     "units": "m s-1",
+     "kind": "vector_component",
+     "synonyms": [
+      "u10",
+      "uwnd"
+     ]
+    },
+    {
+     "name": "ywnd",
+     "standard_name": "northward_wind",
+     "long_name": "northward component of wind velocity at 10 m",
+     "units": "m s-1",
+     "kind": "vector_component",
+     "synonyms": [
+      "v10",
+      "vwnd"
+     ]
+    },
+    {
+     "name": "depth",
+     "standard_name": "sea_floor_depth_below_sea_surface",
+     "long_name": "depth below sea surface",
+     "units": "m",
+     "kind": "state",
+     "vertical_datum": "sea_surface",
+     "synonyms": [
+      "water depth"
+     ]
+    },
+    {
+     "name": "botl",
+     "standard_name": "sea_floor_depth_below_mean_sea_level",
+     "long_name": "depth below mean sea level",
+     "units": "m",
+     "kind": "static",
+     "vertical_datum": "MSL",
+     "synonyms": [
+      "bathymetry"
+     ]
+    }
+   ]
+  }
+ }
+}
