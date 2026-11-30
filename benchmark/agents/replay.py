@@ -20,7 +20,9 @@ import argparse
 import asyncio
 import json
 import os
+import math
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -55,6 +57,42 @@ def series_from_records(payload: dict, variables: list[str], units: dict | None 
     return [Series(values=[float(r[v]) for r in keep], units=units.get(v)) for v in variables]
 
 
+_TIME_FMT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def _parse_time(text: str) -> datetime:
+    t = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+async def read_records(call, params: dict, _depth: int = 0) -> dict:
+    """Every record of a query, through a server that caps inline records.
+
+    `query_data` returns at most a fixed number of records (100 by default)
+    and flags the rest as a preview, even for a few kilobytes. The oracle
+    needs the full series, so a preview splits the period into windows sized
+    from the reported total and reads each, merging by time. `call` is an
+    async function: params -> payload dict.
+    """
+    payload = await call(params)
+    if not payload.get("preview"):
+        return payload
+    start, end = _parse_time(params["time_start"]), _parse_time(params["time_end"])
+    total, returned = payload.get("total"), payload.get("returned") or len(payload.get("data") or [])
+    n = max(2, math.ceil(total / returned)) if total and returned else 2
+    width = (end - start) / n
+    if width < timedelta(seconds=2) or _depth > 8:
+        raise ValueError("query_data returned a preview, not the full series")
+    rows: dict[object, dict] = {}
+    for i in range(n):
+        lo = start + width * i
+        hi = end if i == n - 1 else start + width * (i + 1) - timedelta(seconds=1)
+        part = await read_records(call, {**params, "time_start": lo.strftime(_TIME_FMT), "time_end": hi.strftime(_TIME_FMT)}, _depth + 1)
+        for r in part.get("data") or []:
+            rows[r.get("time", len(rows))] = r
+    return {**payload, "data": list(rows.values()), "preview": False, "truncated": False, "returned": len(rows), "total": len(rows)}
+
+
 async def attempt(task: dict, url: str | None) -> dict:
     from fastmcp import Client
 
@@ -69,16 +107,26 @@ async def attempt(task: dict, url: str | None) -> dict:
     async with Client(target, timeout=300) as client:
         for query in task["reference"]["queries"]:
             params = tool_params(query)
-            res = await client.call_tool("query_data", params, raise_on_error=False)
-            text = "".join(getattr(c, "text", "") for c in res.content)
+            failed: list[str] = []
+
+            async def call(p: dict) -> dict:
+                res = await client.call_tool("query_data", p, raise_on_error=False)
+                text = "".join(getattr(c, "text", "") for c in res.content)
+                try:
+                    payload = json.loads(text)
+                except ValueError:
+                    payload = {"error": text[:300]}
+                ok = not res.is_error and isinstance(payload, dict) and "error" not in payload
+                trace.append({"tool": "query_data", "params": p, "ok": ok})
+                if not ok:
+                    failed.append(text[:300])
+                    raise RuntimeError("query_data failed")
+                return payload
+
             try:
-                payload = json.loads(text)
-            except ValueError:
-                payload = {"error": text[:300]}
-            ok = not res.is_error and isinstance(payload, dict) and "error" not in payload
-            trace.append({"tool": "query_data", "params": params, "ok": ok})
-            if not ok:
-                return {"answer": {}, "trace": trace, "error": f"query_data failed: {text[:300]}"}
+                payload = await read_records(call, params)
+            except RuntimeError:
+                return {"answer": {}, "trace": trace, "error": f"query_data failed: {failed[-1]}"}
             series.extend(series_from_records(payload, query["variables"]))
     answer = compute(task["reference"]["op"], series)
     answer["claimed_calls"] = [{"tool": "query_data", "datasource_id": task["datasource_id"]}] if trace else []

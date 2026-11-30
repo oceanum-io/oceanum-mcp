@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 from benchmark import HARNESS_VERSION, units  # noqa: E402
 from benchmark.agents.claude_code import parse_stream  # noqa: E402
-from benchmark.agents.replay import series_from_records, tool_params  # noqa: E402
+from benchmark.agents.replay import read_records, series_from_records, tool_params  # noqa: E402
 from benchmark.prompt import parse_answer, render  # noqa: E402
 from benchmark.reference import (  # noqa: E402
     DatasourceMeta,
@@ -418,6 +418,36 @@ class TestClients:
         assert u.values == [1.0] and v.values == [2.0]
         with pytest.raises(ValueError, match="preview"):
             series_from_records({"preview": True, "data": []}, ["hs"])
+
+    def test_replay_windows_around_the_inline_record_cap(self):
+        """The server caps inline records (100 by default) and flags a preview;
+        the oracle must window the period, not fail or use a partial series."""
+        import asyncio
+        from datetime import timedelta
+
+        t0 = datetime(2024, 2, 1, tzinfo=timezone.utc)
+        times = [t0 + timedelta(hours=3 * i) for i in range(232)]  # 232 records
+        calls = []
+
+        async def call(params):
+            calls.append(params)
+            lo = datetime.fromisoformat(params["time_start"].replace("Z", "+00:00"))
+            hi = datetime.fromisoformat(params["time_end"].replace("Z", "+00:00"))
+            rows = [{"time": t.strftime("%Y-%m-%dT%H:%M:%S.000"), "hs": float(i)} for i, t in enumerate(times) if lo <= t <= hi]
+            if len(rows) > 100:
+                return {"data": rows[:100], "preview": True, "returned": 100, "total": len(rows)}
+            return {"data": rows, "preview": False}
+
+        params = {"time_start": "2024-02-01T00:00:00Z", "time_end": "2024-02-29T23:59:59Z", "variables": ["hs"]}
+        payload = asyncio.run(read_records(call, params))
+        assert [r["hs"] for r in payload["data"]] == [float(i) for i in range(232)]
+        assert not payload.get("preview") and len(calls) > 1
+
+        async def always_preview(params):
+            return {"data": [{"time": "x", "hs": 1.0}], "preview": True, "returned": 1, "total": 9}
+
+        with pytest.raises(ValueError, match="preview"):
+            asyncio.run(read_records(always_preview, {"time_start": "2024-02-01T00:00:00Z", "time_end": "2024-02-01T00:00:09Z"}))
 
 
 # --- end to end ------------------------------------------------------------------
