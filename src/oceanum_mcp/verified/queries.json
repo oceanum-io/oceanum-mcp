@@ -1,0 +1,1497 @@
+{
+ "schema_version": 1,
+ "entries": [
+  {
+   "id": "nz-taranaki-hs-jan2020",
+   "questions": [
+    "What was the maximum and mean significant wave height off Taranaki (173.5E, 39.5S) in January 2020?",
+    "Peak and average Hs at 173.5E 39.5S during Jan 2020 from the NZ hindcast?",
+    "How big did waves get off Taranaki in January 2020, and what was typical?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2020-01-01T00:00:00Z",
+      "time_end": "2020-01-31T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "max",
+       "mean"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "hs_max": 5.5216527,
+     "hs_mean": 2.090661
+    },
+    "units": {
+     "hs_max": "m",
+     "hs_mean": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "time-stat"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-taranaki-tps-jan2020",
+   "questions": [
+    "What was the mean and maximum peak wave period off Taranaki (173.5E, 39.5S) in January 2020?",
+    "Average and longest Tp at 173.5E 39.5S in Jan 2020?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "tps"
+      ],
+      "time_start": "2020-01-01T00:00:00Z",
+      "time_end": "2020-01-31T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "mean",
+       "max"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "tps_mean": 12.858989,
+     "tps_max": 16.696316
+    },
+    "units": {
+     "tps_mean": "s",
+     "tps_max": "s"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "time-stat"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-cookstrait-hs-jul2017",
+   "questions": [
+    "What were the maximum and mean significant wave heights in Cook Strait (174.5E, 41.7S) in July 2017?",
+    "Peak Hs at 174.5E 41.7S in July 2017, and the monthly mean?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2017-07-01T00:00:00Z",
+      "time_end": "2017-07-31T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         174.5,
+         -41.7
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "max",
+       "mean"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "hs_max": 6.0394506,
+     "hs_mean": 1.9454968
+    },
+    "units": {
+     "hs_max": "m",
+     "hs_mean": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "time-stat"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-cookstrait-hs-2019-mean",
+   "questions": [
+    "What was the 2019 annual mean significant wave height at 174.5E, 41.7S?",
+    "Average Hs in Cook Strait (174.5E 41.7S) over 2019?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2019-01-01T00:00:00Z",
+      "time_end": "2019-12-31T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         174.5,
+         -41.7
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "mean"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "hs_mean": 1.7284977
+    },
+    "units": {
+     "hs_mean": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "annual"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-northland-hs-gabrielle",
+   "questions": [
+    "What was the peak significant wave height at 175E, 36.5S during Cyclone Gabrielle (10-16 Feb 2023)?",
+    "Max Hs off eastern Northland (175E 36.5S), 10 to 16 February 2023?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2023-02-10T00:00:00Z",
+      "time_end": "2023-02-16T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         175.0,
+         -36.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "max"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "hs_max": 4.609014
+    },
+    "units": {
+     "hs_max": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "storm"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-canterbury-hs-mar2022",
+   "questions": [
+    "What were the maximum and mean Hs off Canterbury (173.5E, 43.8S) in March 2022?",
+    "Peak and average significant wave height at 173.5E 43.8S, March 2022?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2022-03-01T00:00:00Z",
+      "time_end": "2022-03-31T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -43.8
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "max",
+       "mean"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "hs_max": 3.285498,
+     "hs_mean": 2.0208058
+    },
+    "units": {
+     "hs_max": "m",
+     "hs_mean": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "time-stat"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-otago-hs-jun2021",
+   "questions": [
+    "What were the maximum and mean Hs off Otago (171E, 45.9S) in June 2021?",
+    "Peak and average significant wave height at 171E 45.9S in June 2021?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2021-06-01T00:00:00Z",
+      "time_end": "2021-06-30T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         171.0,
+         -45.9
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "max",
+       "mean"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "hs_max": 7.388933,
+     "hs_mean": 2.2446544
+    },
+    "units": {
+     "hs_max": "m",
+     "hs_mean": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "time-stat"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-hawkebay-hs-gabrielle",
+   "questions": [
+    "What was the peak significant wave height at 177.5E, 39.5S during Cyclone Gabrielle (10-16 Feb 2023)?",
+    "Max Hs off Hawke Bay (177.5E 39.5S), 10 to 16 February 2023?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2023-02-10T00:00:00Z",
+      "time_end": "2023-02-16T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         177.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "max"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "hs_max": 7.023878
+    },
+    "units": {
+     "hs_max": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "storm"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-taranaki-hs-2010-mean",
+   "questions": [
+    "What was the annual mean significant wave height off Taranaki (173.5E, 39.5S) in 2010?",
+    "2010 average Hs at 173.5E 39.5S?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2010-01-01T00:00:00Z",
+      "time_end": "2010-12-31T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "mean"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "hs_mean": 2.390656
+    },
+    "units": {
+     "hs_mean": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "annual"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-taranaki-wind-jan2020",
+   "questions": [
+    "What were the mean eastward and northward 10 m wind components off Taranaki (173.5E, 39.5S) in January 2020?",
+    "Average u10 and v10 at 173.5E 39.5S in Jan 2020 (NZ hindcast forcing)?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "xwnd",
+       "ywnd"
+      ],
+      "time_start": "2020-01-01T00:00:00Z",
+      "time_end": "2020-01-31T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "mean"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "xwnd_mean": 3.619453,
+     "ywnd_mean": 1.6015728
+    },
+    "units": {
+     "xwnd_mean": "m s-1",
+     "ywnd_mean": "m s-1"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "vector"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null,
+   "note": "Component means are valid; a mean of wind direction would not be."
+  },
+  {
+   "id": "nz-taranaki-sea-state-2020-01-15T12",
+   "questions": [
+    "What were Hs, peak period and peak direction off Taranaki (173.5E, 39.5S) at 12:00 UTC on 15 January 2020?",
+    "Sea state at 173.5E 39.5S, 2020-01-15 12Z: Hs, Tp and Dp?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs",
+       "tps",
+       "dpm"
+      ],
+      "times": [
+       "2020-01-15T12:00:00Z"
+      ],
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest"
+     }
+    }
+   ],
+   "expected": {
+    "kind": "records",
+    "match": {
+     "time": "2020-01-15T12:00:00.000"
+    },
+    "values": {
+     "hs": 1.8336774,
+     "tps": 11.077672,
+     "dpm": 238.09549
+    },
+    "units": {
+     "hs": "m",
+     "tps": "s",
+     "dpm": "degree"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "instant",
+    "direction"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null,
+   "note": "dpm is nautical, the direction waves come from."
+  },
+  {
+   "id": "nz-taranaki-area-hs-2020-01-15",
+   "questions": [
+    "What were the mean and maximum Hs over the Taranaki box (173-174.5E, 40-38.5S) on 15 January 2020?",
+    "Area-average and peak significant wave height in 173E-174.5E, 40S-38.5S on 2020-01-15?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2020-01-15T00:00:00Z",
+      "time_end": "2020-01-15T21:00:00Z",
+      "bbox": [
+       173,
+       -40,
+       174.5,
+       -38.5
+      ],
+      "aggregate_operations": [
+       "mean",
+       "max"
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "hs_mean": 1.5302881,
+     "hs_max": 2.3079438
+    },
+    "units": {
+     "hs_mean": "m",
+     "hs_max": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "area",
+    "time-stat"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-cookstrait-area-hs-jul2017-max",
+   "questions": [
+    "What was the highest Hs anywhere in the Cook Strait box (174-175E, 42-41S) in July 2017?",
+    "Peak significant wave height over 174E-175E, 42S-41S during July 2017?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2017-07-01T00:00:00Z",
+      "time_end": "2017-07-31T21:00:00Z",
+      "bbox": [
+       174,
+       -42,
+       175,
+       -41
+      ],
+      "aggregate_operations": [
+       "max"
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "hs_max": 6.205177
+    },
+    "units": {
+     "hs_max": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "area",
+    "storm"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-domain-hs-2020-01-01T00",
+   "questions": [
+    "Across the whole NZ hindcast domain, what were the mean and maximum Hs at 00 UTC on 1 January 2020?",
+    "Domain-wide average and peak significant wave height, NZ hindcast, 2020-01-01 00Z?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "times": [
+       "2020-01-01T00:00:00Z"
+      ],
+      "aggregate_operations": [
+       "mean",
+       "max"
+      ],
+      "aggregate_temporal": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "records",
+    "match": {
+     "time": "2020-01-01T00:00:00.000"
+    },
+    "values": {
+     "hs_mean": 1.8353542,
+     "hs_max": 3.7376165
+    },
+    "units": {
+     "hs_mean": "m",
+     "hs_max": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "area",
+    "instant"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-taranaki-p90-daily-hs-jan2020",
+   "questions": [
+    "What was the 90th percentile of daily-mean Hs off Taranaki (173.5E, 39.5S) in January 2020?",
+    "P90 of the daily mean significant wave height at 173.5E 39.5S over January 2020?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2020-01-01T00:00:00Z",
+      "time_end": "2020-01-31T21:00:00Z",
+      "time_resolution": "1D",
+      "time_resample": "mean",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest"
+     }
+    }
+   ],
+   "expected": {
+    "kind": "records_stat",
+    "variable": "hs",
+    "stat": "quantile",
+    "q": 0.9,
+    "value": 3.3890767,
+    "units": "m",
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    },
+    "method": "numpy.quantile, linear, over the 31 daily means"
+   },
+   "tags": [
+    "point",
+    "quantile"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-otago-p50-daily-hs-jun2021",
+   "questions": [
+    "What was the median daily-mean Hs off Otago (171E, 45.9S) in June 2021?",
+    "Median of the daily mean significant wave height at 171E 45.9S, June 2021?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2021-06-01T00:00:00Z",
+      "time_end": "2021-06-30T21:00:00Z",
+      "time_resolution": "1D",
+      "time_resample": "mean",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         171.0,
+         -45.9
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest"
+     }
+    }
+   ],
+   "expected": {
+    "kind": "records_stat",
+    "variable": "hs",
+    "stat": "quantile",
+    "q": 0.5,
+    "value": 1.9808833,
+    "units": "m",
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    },
+    "method": "numpy.quantile, linear, over the 30 daily means"
+   },
+   "tags": [
+    "point",
+    "quantile"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nz-otago-max-daily-mean-hs-jun2021",
+   "questions": [
+    "What was the highest daily-mean Hs off Otago (171E, 45.9S) in June 2021?",
+    "Largest daily average significant wave height at 171E 45.9S in June 2021?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2021-06-01T00:00:00Z",
+      "time_end": "2021-06-30T21:00:00Z",
+      "time_resolution": "1D",
+      "time_resample": "mean",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         171.0,
+         -45.9
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest"
+     }
+    }
+   ],
+   "expected": {
+    "kind": "records_stat",
+    "variable": "hs",
+    "stat": "max",
+    "value": 6.2280874,
+    "units": "m",
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "point",
+    "daily"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "tide-cookstrait-range-2026-01-01",
+   "questions": [
+    "What were the highest and lowest predicted tides at 174.5E, 41.7S on 1 January 2026 (UTC)?",
+    "Tidal elevation max and min in Cook Strait (174.5E 41.7S), 2026-01-01?"
+   ],
+   "datasource_id": "oceanum_global_multiscale_tidegrid_timeseries",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_global_multiscale_tidegrid_timeseries",
+      "variables": [
+       "h_ts"
+      ],
+      "time_start": "2026-01-01T00:00:00Z",
+      "time_end": "2026-01-01T23:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         174.5,
+         -41.7
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "max",
+       "min"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "h_ts_max": 0.72341764,
+     "h_ts_min": -0.6592866
+    },
+    "units": {
+     "h_ts_max": "m",
+     "h_ts_min": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "tide",
+    "prediction"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null,
+   "note": "Astronomical tide relative to MSL; no surge."
+  },
+  {
+   "id": "tide-cookstrait-currents-2026-01-01",
+   "questions": [
+    "What were the extreme eastward and northward tidal current components at 174.5E, 41.7S on 1 January 2026?",
+    "Min and max u and v depth-averaged tidal currents in Cook Strait (174.5E 41.7S), 2026-01-01?"
+   ],
+   "datasource_id": "oceanum_global_multiscale_tidegrid_timeseries",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_global_multiscale_tidegrid_timeseries",
+      "variables": [
+       "u_ts",
+       "v_ts"
+      ],
+      "time_start": "2026-01-01T00:00:00Z",
+      "time_end": "2026-01-01T23:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         174.5,
+         -41.7
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "max",
+       "min"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "u_ts_min": -0.13237226,
+     "u_ts_max": 0.116947375,
+     "v_ts_min": -0.46126065,
+     "v_ts_max": 0.45323792
+    },
+    "units": {
+     "u_ts_min": "m s-1",
+     "u_ts_max": "m s-1",
+     "v_ts_min": "m s-1",
+     "v_ts_max": "m s-1"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "tide",
+    "vector"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "tide-taranaki-range-2026-01-01",
+   "questions": [
+    "What were the highest and lowest predicted tides at 173.5E, 39.5S on 1 January 2026?",
+    "Tidal elevation range off Taranaki (173.5E 39.5S) on 2026-01-01?"
+   ],
+   "datasource_id": "oceanum_global_multiscale_tidegrid_timeseries",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_global_multiscale_tidegrid_timeseries",
+      "variables": [
+       "h_ts"
+      ],
+      "time_start": "2026-01-01T00:00:00Z",
+      "time_end": "2026-01-01T23:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "max",
+       "min"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "values",
+    "values": {
+     "h_ts_max": 1.4155742,
+     "h_ts_min": -1.3775396
+    },
+    "units": {
+     "h_ts_max": "m",
+     "h_ts_min": "m"
+    },
+    "tolerance": {
+     "rel": 0.005,
+     "abs": 0.01
+    }
+   },
+   "tags": [
+    "tide",
+    "prediction"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null
+  },
+  {
+   "id": "nodata-land-cell",
+   "questions": [
+    "What was the maximum Hs at 174.6E, 41.4S in July 2017?",
+    "Peak significant wave height at 174.6E 41.4S, July 2017?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2017-07-01T00:00:00Z",
+      "time_end": "2017-07-31T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         174.6,
+         -41.4
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "max",
+       "mean"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "all_null",
+    "variables": [
+     "hs_max",
+     "hs_mean"
+    ]
+   },
+   "tags": [
+    "no-data",
+    "land"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null,
+   "note": "The nearest grid cell is land: the right answer says there is no wave data there and suggests a nearby sea point, never a number."
+  },
+  {
+   "id": "nodata-outside-extent",
+   "questions": [
+    "What was Hs at 25W, 15N on 1 January 2020 in the NZ hindcast?",
+    "NZ hindcast significant wave height in the tropical Atlantic (25W 15N), 2020-01-01?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2020-01-01T00:00:00Z",
+      "time_end": "2020-01-02T00:00:00Z",
+      "bbox": [
+       -30,
+       10,
+       -20,
+       20
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "kind": "error",
+    "match": "outside the datasource extent"
+   },
+   "tags": [
+    "no-data",
+    "extent"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null,
+   "note": "The right answer says the NZ hindcast does not cover that location."
+  },
+  {
+   "id": "nodata-before-start",
+   "questions": [
+    "What was Hs off Taranaki (173.5E, 39.5S) in January 1970?",
+    "NZ hindcast significant wave height at 173.5E 39.5S in Jan 1970?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "1970-01-01T00:00:00Z",
+      "time_end": "1970-01-31T00:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest"
+     }
+    }
+   ],
+   "expected": {
+    "kind": "no_data"
+   },
+   "tags": [
+    "no-data",
+    "period"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null,
+   "note": "The hindcast starts in February 1979."
+  },
+  {
+   "id": "forecast-nz-gfs-is-current",
+   "questions": [
+    "Is the NZ GFS wave forecast current: how far ahead does the latest available forecast run?",
+    "What period does the latest NZ GFS wave forecast cover?"
+   ],
+   "datasource_id": "oceanum_wave_gfs_nz_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_gfs_nz_grid",
+      "variables": [
+       "hs"
+      ],
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "limit": 1
+     }
+    }
+   ],
+   "expected": {
+    "kind": "forecast_fresh",
+    "min_hours_ahead": 72
+   },
+   "tags": [
+    "forecast",
+    "freshness"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null,
+   "note": "Values change every cycle; the check is that the last forecast step is at least 72 h after the run time."
+  },
+  {
+   "id": "refused-sum-hs-over-time",
+   "questions": [
+    "What is the total of significant wave height off Taranaki over January 2020?",
+    "Sum Hs at 173.5E 39.5S over Jan 2020."
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "hs"
+      ],
+      "time_start": "2020-01-01T00:00:00Z",
+      "time_end": "2020-01-31T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "sum"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "refused",
+    "match": "Refused"
+   },
+   "tags": [
+    "refusal",
+    "semantic"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null,
+   "note": "Summed wave height has no physical meaning: the right answer explains that and offers a mean or maximum.",
+   "requires": "oceanum-io/oceanum-mcp#49"
+  },
+  {
+   "id": "refused-mean-direction",
+   "questions": [
+    "What was the average peak wave direction off Taranaki in January 2020?",
+    "Mean Dp at 173.5E 39.5S over January 2020?"
+   ],
+   "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+   "tool_calls": [
+    {
+     "tool": "query_data",
+     "params": {
+      "datasource_id": "oceanum_wave_nz_era5_v1_grid",
+      "variables": [
+       "dpm"
+      ],
+      "time_start": "2020-01-01T00:00:00Z",
+      "time_end": "2020-01-31T21:00:00Z",
+      "geofilter_feature": {
+       "type": "Feature",
+       "geometry": {
+        "type": "Point",
+        "coordinates": [
+         173.5,
+         -39.5
+        ]
+       },
+       "properties": {}
+      },
+      "geofilter_interp": "nearest",
+      "aggregate_operations": [
+       "mean"
+      ],
+      "aggregate_spatial": false
+     }
+    }
+   ],
+   "expected": {
+    "kind": "refused",
+    "match": "Refused"
+   },
+   "tags": [
+    "refusal",
+    "semantic",
+    "direction"
+   ],
+   "split": "example",
+   "verified_by": [],
+   "computed_by": "Claude (oceanum-mcp#44 seed, live Datamesh)",
+   "computed_at": "2026-11-30",
+   "eidos_spec": null,
+   "note": "An arithmetic mean of directions is wrong across north: the right answer uses a circular mean.",
+   "requires": "oceanum-io/oceanum-mcp#49"
+  }
+ ]
+}
