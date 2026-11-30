@@ -237,7 +237,8 @@ class TestDatasourceInfo:
     def test_no_sidecar(self, mock_conn):
         mock_conn.get_datasource.return_value = _mock_datasource(id="test-ds")
         parsed = json.loads(server.get_datasource_info("test-ds"))
-        assert parsed["semantic_coverage"] == "none"
+        # Today's record exactly: nothing added without a sidecar.
+        assert "semantic_coverage" not in parsed
         assert "semantic" not in parsed
 
 

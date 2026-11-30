@@ -1721,14 +1721,13 @@ def _matches_text(ds: Any, terms: list[list[str]]) -> bool:
 def _add_synonym_matches(
     conn: Connector, datasources: list[Any], search: str, limit: int
 ) -> tuple[list[Any], set[str]]:
-    """Datasources whose semantic sidecar matches the search on a variable
-    synonym but which the catalog search did not return (it does not know
-    the synonyms). Each is fetched with the caller's credentials, so one the
+    """Datasources one of whose sidecar variable labels (synonym, long or CF
+    name) the whole search equals, which the catalog search did not return
+    (it does not know the synonyms). Each is fetched with the caller's credentials, so one the
     caller cannot access is never listed. Best effort and bounded."""
-    terms = _search_terms(search)
     have = {str(ds.id) for ds in datasources}
     added: set[str] = set()
-    for ds_id in semantic.synonym_matches(terms, _word_forms, _words):
+    for ds_id in semantic.exact_label_matches(search, _words):
         if ds_id in have or len(datasources) >= limit:
             continue
         ds = _run_bounded(partial(conn.get_datasource, ds_id), ds_id)
@@ -1795,7 +1794,15 @@ def search_catalog(
 
     datasources = [ds for ds in catalog if ds is not None]
     synonym_added: set[str] = set()
-    if search and not (timefilter or geofilter) and len(datasources) < limit:
+    if (
+        search
+        and not (timefilter or geofilter)
+        and len(datasources) < limit
+        and not any(_matches_text(ds, _search_terms(search)) for ds in datasources)
+    ):
+        # The catalog found nothing that contains the words: if the search is
+        # exactly a variable synonym ("swh", "VHM0"), offer the sidecar
+        # datasources the catalog cannot know it names.
         datasources, synonym_added = _add_synonym_matches(
             conn, datasources, search, limit
         )

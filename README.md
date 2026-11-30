@@ -362,9 +362,11 @@ For a datasource with a sidecar:
   synonyms, direction convention and datum, the allowed aggregations per kind,
   and the caveats to pass on to the user.
 - `search_catalog` matches variable synonyms (`swh`, `VHM0`, "significant wave
-  height"): they count as text matches, and a search with no time or bbox
-  filter adds sidecar datasources the catalog did not return, if the caller
-  can access them (`"matched_by": "variable synonym (semantic catalogue)"`).
+  height"): they count as text matches. When nothing the catalog returned
+  contains the search words, there is no time or bbox filter, and the search
+  is exactly a variable's synonym, long name or CF name, the sidecar
+  datasources with that variable are added if the caller can access them
+  (`"matched_by": "variable synonym (semantic catalogue)"`).
 - `stage_query`, `query_data` and `export_query` **refuse** an aggregation,
   resample or interpolation the sidecar forbids, before anything is staged,
   with a tool error naming the allowed alternatives. Examples: `sum` over time
@@ -390,7 +392,7 @@ fields (the contract other Oceanum agents build on, defined in
 | `datasource_id` | string | The datasource queried |
 | `cycle_time` | ISO 8601 or `null` | Forecasts and nowcasts only: the forecast cycle the values come from. `null`, with `cycle_time_note`, when Datamesh does not report it |
 
-`get_datasource_info` carries `semantic_coverage` too.
+`get_datasource_info` carries `semantic_coverage: "full"` with the `semantic` block for a datasource with a sidecar, and is unchanged otherwise.
 
 ### `search_catalog`
 

@@ -246,7 +246,9 @@ def info_block(datasource_id: str, detail: str = "summary") -> dict[str, Any]:
     """The sidecar for get_datasource_info: compact in summary, whole in full."""
     sidecar = get_sidecar(datasource_id)
     if sidecar is None:
-        return {"semantic_coverage": COVERAGE_NONE}
+        # Today's record, unchanged: coverage "none" is reported on query
+        # responses, where it decides the tier.
+        return {}
     if detail == "full":
         rules = {
             name: {d: sorted(r["allowed"]) for d, r in resolve_rule(var).items()}
@@ -298,26 +300,18 @@ def search_labels(datasource_id: str) -> list[str]:
     return labels
 
 
-def synonym_matches(
-    terms: list[list[str]],
-    word_forms: Callable[[str], tuple[str, ...]],
-    words: Callable[[str], list[str]],
-) -> list[str]:
-    """IDs of sidecar datasources one of whose variable labels (synonyms,
-    long name, CF name) holds every word of one of the alternatives in terms.
-    word_forms/words are search_catalog's own normalisers, so matching is
-    identical to its text_match signal."""
-    out = []
-    for ds_id in sorted(_bundle()["sidecars"]):
-        for label in search_labels(ds_id):
-            forms = {f for w in words(label) for f in word_forms(w)}
-            if any(
-                all(any(f in forms for f in word_forms(w)) for w in group)
-                for group in terms
-            ):
-                out.append(ds_id)
-                break
-    return out
+def exact_label_matches(search: str, words: Callable[[str], list[str]]) -> list[str]:
+    """IDs of sidecar datasources with a variable label (synonym, long name,
+    CF name) whose words are exactly the search's words, case-insensitively.
+    `words` is search_catalog's own tokenizer."""
+    wanted = words(search)
+    if not wanted:
+        return []
+    return [
+        ds_id
+        for ds_id in sorted(_bundle()["sidecars"])
+        if any(words(label) == wanted for label in search_labels(ds_id))
+    ]
 
 
 def is_forecast(datasource_id: str) -> bool:
