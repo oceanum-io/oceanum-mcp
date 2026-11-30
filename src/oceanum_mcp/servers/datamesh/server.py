@@ -67,7 +67,7 @@ from oceanum.datamesh.utils import (
 )
 
 from oceanum_mcp import __version__
-from oceanum_mcp.common import notices, semantic
+from oceanum_mcp.common import formatting, notices, semantic
 from oceanum_mcp.common.client import get_datamesh_connector, resolve_credential
 from oceanum_mcp.common.config import (
     DEFAULT_MAX_INLINE_ROWS,
@@ -79,7 +79,6 @@ from oceanum_mcp.common.config import (
     stage_timeout,
 )
 from oceanum_mcp.common.formatting import (
-    INFO_BUDGET_CHARS,
     export_clause,
     format_datasource,
     format_datasource_bounded,
@@ -1963,7 +1962,8 @@ def get_datasource_info(
         reserve = notices.reserved_chars(notice_fields)
         record = format_datasource_bounded(ds, reserve=reserve)
         semantic_fields = semantic.info_block(ds)
-        room = INFO_BUDGET_CHARS - reserve - len(to_compact_json(record))
+        # Read at call time, like format_datasource_bounded does.
+        room = formatting.INFO_BUDGET_CHARS - reserve - len(to_compact_json(record))
         if len(to_compact_json(semantic_fields)) <= room:
             record.update(semantic_fields)
         elif semantic_fields:

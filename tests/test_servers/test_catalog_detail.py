@@ -437,6 +437,15 @@ class TestOutputSizeBudget:
         assert hs["shape"] == [292897, 281, 301]
 
 
+def _record_chars(raw: str) -> int:
+    """The record's own size: without the semantic layer's block (#49), which
+    is added only where the budget has room and is never shed into."""
+    out = json.loads(raw)
+    for key in ("semantic", "semantic_coverage"):
+        out.pop(key, None)
+    return len(to_compact_json(out))
+
+
 class TestGetDatasourceInfoDetail:
     def _info(self, mock_conn, n_variables=10, **kwargs) -> dict[str, Any]:
         ds = make_datasource(n_variables=n_variables)
@@ -540,7 +549,7 @@ class TestGetDatasourceInfoDetail:
         ds.info = None
         ds.dataschema.attrs = {}
         mock_conn.get_datasource.return_value = ds
-        whole = len(server.get_datasource_info(ds.id))
+        whole = _record_chars(server.get_datasource_info(ds.id))
         monkeypatch.setattr(formatting, "INFO_BUDGET_CHARS", whole - 100)
         out = json.loads(server.get_datasource_info(ds.id))
         assert "global attributes" not in out["note"]
@@ -567,7 +576,7 @@ class TestGetDatasourceInfoDetail:
         # Only the global attributes need to go: nothing per variable does.
         ds = make_datasource(n_variables=10)
         mock_conn.get_datasource.return_value = ds
-        whole = len(server.get_datasource_info(ds.id))
+        whole = _record_chars(server.get_datasource_info(ds.id))
         monkeypatch.setattr(formatting, "INFO_BUDGET_CHARS", whole - 100)
         out = json.loads(server.get_datasource_info(ds.id))
         assert out["attributes"] == {}
