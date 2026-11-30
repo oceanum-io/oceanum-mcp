@@ -22,6 +22,12 @@ from oceanum_mcp import __version__
 from oceanum_mcp.common.audit import audit
 from oceanum_mcp.common.client import get_storage_filesystem
 from oceanum_mcp.common.config import is_read_only
+from oceanum_mcp.servers.storage.server import (  # noqa: F401  (re-exported)
+    file_exists,
+    file_info,
+    list_files,
+    read_file,
+)
 from oceanum_mcp.servers.storage.server import mcp as storage_read
 
 # Repeating a write with the same content, or a delete of the same path,

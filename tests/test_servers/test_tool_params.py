@@ -35,9 +35,16 @@ EXPECTED_REQUIRED: dict[str, dict[str, set[str]]] = {
         "list_files": set(),
         "file_exists": {"path"},
         "read_file": {"path"},
+        "file_info": {"path"},
+    },
+    # Opt-in write server (oceanum-mcp#42): the read tools plus writes.
+    "oceanum_mcp.servers.storage_write.server": {
+        "list_files": set(),
+        "file_exists": {"path"},
+        "read_file": {"path"},
+        "file_info": {"path"},
         "write_file": {"path", "content"},
         "delete_file": {"path"},
-        "file_info": {"path"},
     },
 }
 
