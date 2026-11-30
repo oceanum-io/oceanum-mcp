@@ -30,7 +30,7 @@ import hashlib
 import json
 import zlib
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol
 
 PREFIX = "rh1."
@@ -108,7 +108,7 @@ class SelfContainedStore:
         size_bytes: int | None,
         container: str | None,
     ) -> Handle:
-        now = datetime.now(UTC).replace(microsecond=0)
+        now = datetime.now(timezone.utc).replace(microsecond=0)
         payload = {
             "v": 1,
             "p": params,
@@ -132,7 +132,7 @@ class SelfContainedStore:
             expires = datetime.fromisoformat(payload["x"])
         except (KeyError, TypeError, ValueError):
             raise HandleError("result_id is malformed.") from None
-        if datetime.now(UTC) > expires:
+        if datetime.now(timezone.utc) > expires:
             raise HandleError("This result_id has expired: stage the query again.")
         if not isinstance(payload.get("p"), dict) or not payload["p"].get("datasource_id"):
             raise HandleError("result_id is malformed.")

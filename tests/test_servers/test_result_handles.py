@@ -11,7 +11,7 @@ or for another datasource.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -127,7 +127,7 @@ class TestRefusals:
 
     def test_expired(self, mock_conn, mock_stage):
         _, result_id = _stage_handle()
-        later = datetime.now(UTC) + result_handles.TTL + timedelta(minutes=1)
+        later = datetime.now(timezone.utc) + result_handles.TTL + timedelta(minutes=1)
         with patch.object(result_handles, "datetime") as clock:
             clock.now.return_value = later
             clock.fromisoformat = datetime.fromisoformat
