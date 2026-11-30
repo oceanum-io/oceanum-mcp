@@ -35,7 +35,7 @@ import os
 import shlex
 import subprocess
 import sys
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -132,7 +132,7 @@ def run(args: argparse.Namespace) -> dict:
         "label": args.label,
         "target": args.url or ("in-process" if args.mode == "tools" else args.agent_cmd),
         "repeats": args.repeats,
-        "started_at": datetime.now(UTC).isoformat(),
+        "started_at": datetime.now(timezone.utc).isoformat(),
         "items": items,
         "summary": {
             "items": len(items),

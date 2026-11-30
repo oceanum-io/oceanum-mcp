@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -144,11 +144,11 @@ def score(entry: dict[str, Any], payload: dict[str, Any] | None, error: str | No
         ok = _close(got, exp["value"], exp["tolerance"])
         return ok, f"{exp['stat']}={got}" if ok else f"{exp['stat']}={got}, want {exp['value']}"
     if kind == "forecast_fresh":
-        now = now or datetime.now(UTC)
+        now = now or datetime.now(timezone.utc)
         last = (payload.get("coords", {}).get("time") or {}).get("last")
         if not last:
             return False, "no time axis"
-        end = datetime.fromisoformat(str(last)[:19]).replace(tzinfo=UTC)
+        end = datetime.fromisoformat(str(last)[:19]).replace(tzinfo=timezone.utc)
         ok = end >= now + timedelta(hours=exp["min_hours_ahead"])
         ahead = (end - now).total_seconds() / 3600
         return ok, f"last step {ahead:.0f} h ahead"

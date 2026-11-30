@@ -6,7 +6,7 @@ import importlib.util
 import inspect
 import json
 from argparse import Namespace
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -106,7 +106,7 @@ class TestScoring:
 
     def test_forecast_fresh(self):
         e = _entry("forecast-nz-gfs-is-current")
-        now = datetime(2026, 11, 30, 3, tzinfo=UTC)
+        now = datetime(2026, 11, 30, 3, tzinfo=timezone.utc)
         ahead = {"coords": {"time": {"last": "2026-12-06T18:00:00.000000000"}}}
         stale = {"coords": {"time": {"last": "2026-12-01T00:00:00.000000000"}}}
         assert verified.score(e, ahead, None, now=now)[0]
