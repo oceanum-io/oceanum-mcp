@@ -371,8 +371,9 @@ checked. An unspecified `time_resample` is checked as `mean`; an unspecified
 A variable with no `standard_name`, `long_name` or `units` is unclassified
 and runs as before, as does every query when the datasource's metadata cannot
 be read. The record is fetched once per caller per datasource and cached for
-10 minutes. `get_datasource_info` (summary view) lists each variable's kind
-and the operations allowed per kind; `detail="full"` is the record as served.
+10 minutes. `get_datasource_info` (summary view) lists the variables by kind
+(`semantic.kinds`), where it fits the summary's size budget; `detail="full"`
+is the record as served.
 
 ### Answer tier and semantic coverage
 

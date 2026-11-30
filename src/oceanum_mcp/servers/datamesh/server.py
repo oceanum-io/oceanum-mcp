@@ -79,6 +79,7 @@ from oceanum_mcp.common.config import (
     stage_timeout,
 )
 from oceanum_mcp.common.formatting import (
+    INFO_BUDGET_CHARS,
     export_clause,
     format_datasource,
     format_datasource_bounded,
@@ -1021,6 +1022,9 @@ def _with_semantics(tool: Callable[..., str]) -> Callable[..., str]:
             if not isinstance(payload, dict) or "error" in payload:
                 return out
             if checked is None:
+                if _cancel_requested():
+                    # The client gave up on this call: no further lookups.
+                    return out
                 record = _semantic_record(get_datamesh_connector(), datasource_id)
                 checked = semantic.check_query(datasource_id, record, variables)
             else:
@@ -1953,15 +1957,17 @@ def get_datasource_info(
     if detail == "full":
         record = format_datasource(ds)
     else:
-        # Each variable's kind and the operations allowed per kind (#49), in
-        # the compact view; "full" stays the Datamesh record as served.
+        # Each variable's kind (#49), in the compact view; "full" stays the
+        # Datamesh record as served. Added only where it fits the summary
+        # budget, never by shedding the record's own variable details.
+        reserve = notices.reserved_chars(notice_fields)
+        record = format_datasource_bounded(ds, reserve=reserve)
         semantic_fields = semantic.info_block(ds)
-        record = format_datasource_bounded(
-            ds,
-            reserve=notices.reserved_chars(notice_fields)
-            + len(to_compact_json(semantic_fields)),
-        )
-        record.update(semantic_fields)
+        room = INFO_BUDGET_CHARS - reserve - len(to_compact_json(record))
+        if len(to_compact_json(semantic_fields)) <= room:
+            record.update(semantic_fields)
+        elif semantic_fields:
+            record["semantic_coverage"] = semantic_fields["semantic_coverage"]
         try:
             semantic.record_cache.put(resolve_credential(), datasource_id, ds)
         except Exception:

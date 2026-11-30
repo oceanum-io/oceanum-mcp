@@ -186,10 +186,10 @@ class TestRefusals:
 
     def test_unclassified_variable_is_not_checked(self, mock_conn, mock_stage):
         mock_conn.get_datasource.return_value = _mock_datasource(
-            id="x", variables={"q": {"dims": ["time"], "attrs": {}}}
+            id="xyz_ds", variables={"q": {"dims": ["time"], "attrs": {}}}
         )
         parsed = json.loads(
-            server.stage_query(datasource_id="x", variables=["q"], aggregate_operations=["sum"])
+            server.stage_query(datasource_id="xyz_ds", variables=["q"], aggregate_operations=["sum"])
         )
         assert parsed["staged"] is True
         assert parsed["semantic_coverage"] == "none"
@@ -236,12 +236,11 @@ class TestResultFields:
 
 
 class TestDatasourceInfo:
-    def test_summary_lists_kinds_and_allowed_operations(self, nz):
+    def test_summary_lists_kinds(self, nz):
         parsed = json.loads(server.get_datasource_info(NZ))
         sem = parsed["semantic"]
-        assert sem["kinds"]["dpm"] == "direction"
-        assert sem["allowed"]["direction"]["time"] == ["nearest"]
-        assert "sum" not in sem["allowed"]["state"]["time"]
+        assert "dpm" in sem["kinds"]["direction"]
+        assert "hs" in sem["kinds"]["state"]
         assert parsed["semantic_coverage"] == "full"
 
     def test_full_is_the_record_as_served(self, nz):

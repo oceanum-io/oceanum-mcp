@@ -183,13 +183,13 @@ def is_forecast(record: Any) -> bool:
 
 def _requested_ops(
     *,
-    aggregate_operations: Iterable[str] | None,
-    aggregate_spatial: bool,
-    aggregate_temporal: bool,
-    time_resolution: str | None,
-    time_resample: str | None,
-    geofilter_feature: Any,
-    geofilter_interp: str | None,
+    aggregate_operations: Iterable[str] | None = None,
+    aggregate_spatial: bool = True,
+    aggregate_temporal: bool = True,
+    time_resolution: str | None = None,
+    time_resample: str | None = None,
+    geofilter_feature: Any = None,
+    geofilter_interp: str | None = None,
 ) -> list[tuple[str, str, str, tuple[str, ...]]]:
     """(dim, op, parameter, values that parameter can take) for every
     reduction or interpolation the query asks Datamesh for."""
@@ -321,30 +321,30 @@ def refusal_message(datasource_id: str, problems: list, explicit: bool) -> str:
 
 
 def info_block(record: Any) -> dict[str, Any]:
-    """Each variable's kind and the allowed operations per kind present, for
-    get_datasource_info. Empty when the record has no variable metadata."""
+    """Each variable's kind, grouped by kind, for get_datasource_info.
+
+    Kept small -- variable names once each -- because the summary view has a
+    size budget; the rule table itself is in the tool descriptions and every
+    refusal names the allowed values. Empty when the record has no variable
+    metadata.
+    """
     kinds = kinds_of(record)
     if not kinds:
         return {}
-    classified = {n: k for n, k in kinds.items() if k}
-    present = sorted(set(classified.values()))
-    if not classified:
+    grouped: dict[str, list[str]] = {}
+    unclassified: list[str] = []
+    for name, kind in kinds.items():
+        if kind:
+            grouped.setdefault(kind, []).append(name)
+        else:
+            unclassified.append(name)
+    if not grouped:
         coverage = COVERAGE_NONE
-    elif len(classified) < len(kinds):
+    elif unclassified:
         coverage = COVERAGE_PARTIAL
     else:
         coverage = COVERAGE_FULL
-    block: dict[str, Any] = {
-        "semantic_coverage": coverage,
-        "semantic": {
-            "kinds": classified,
-            "allowed": {
-                kind: {dim: sorted(RULES[kind][dim]) for dim in ("time", "space")}
-                for kind in present
-            },
-        },
-    }
-    unclassified = [n for n, k in kinds.items() if not k]
+    block: dict[str, Any] = {"semantic_coverage": coverage, "semantic": {"kinds": grouped}}
     if unclassified:
         block["semantic"]["unclassified"] = unclassified
     return block
