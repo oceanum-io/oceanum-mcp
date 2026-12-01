@@ -1,6 +1,8 @@
 """Oceanum combined MCP server.
 
-Mounts all domain servers under a single FastMCP instance.
+Mounts the domain servers under a single FastMCP instance. Storage is mounted
+read-only: write/delete tools are only in the opt-in ``storage-write`` server
+and are never part of the default surface (oceanum-mcp#42).
 """
 
 from fastmcp import FastMCP
@@ -15,7 +17,7 @@ mcp = FastMCP(
     instructions=(
         "Access the Oceanum platform for ocean/environmental data and cloud storage. "
         "Datamesh tools search, query, and manage datasets. "
-        "Storage tools manage files in Oceanum cloud storage."
+        "Storage tools browse and read files in Oceanum cloud storage (read-only)."
     ),
 )
 

@@ -119,12 +119,14 @@ def test_read_only_unrecognised_value_fails_closed(monkeypatch, value):
 def test_read_only_unrecognised_value_stops_server_start(monkeypatch):
     import importlib
 
-    import oceanum_mcp.servers.storage.server as storage_server
+    # The storage-write server reads the flag at import (the read-only
+    # storage server has nothing to disable, oceanum-mcp#42).
+    import oceanum_mcp.servers.storage_write.server as storage_write_server
 
     monkeypatch.setenv("OCEANUM_MCP_READ_ONLY", "disabled")
     try:
         with pytest.raises(ValueError, match="OCEANUM_MCP_READ_ONLY"):
-            importlib.reload(storage_server)
+            importlib.reload(storage_write_server)
     finally:
         monkeypatch.delenv("OCEANUM_MCP_READ_ONLY")
-        importlib.reload(storage_server)
+        importlib.reload(storage_write_server)

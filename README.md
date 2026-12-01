@@ -6,11 +6,50 @@ An [MCP](https://modelcontextprotocol.io/) server package that provides AI assis
 
 This package contains multiple MCP servers, selectable at runtime:
 
-| Server     | Description                                                   |
-| ---------- | ------------------------------------------------------------- |
-| `datamesh` | Search, query, and manage ocean/environmental datasets        |
-| `storage`  | List, read, write, and delete files in Oceanum cloud storage  |
-| `combined` | All tools from both servers under a single endpoint (default) |
+| Server          | Description                                                                 |
+| --------------- | --------------------------------------------------------------------------- |
+| `datamesh`      | Search, query, and manage ocean/environmental datasets                      |
+| `storage`       | List and read files in Oceanum cloud storage (read-only)                    |
+| `combined`      | Datamesh plus the read-only storage tools under a single endpoint (default) |
+| `storage-write` | **Opt-in.** The `storage` tools plus `write_file` and `delete_file`         |
+
+### Read-only by default; storage writes are opt-in
+
+`combined` and `storage` (and their hosted paths, `/combined` and `/storage`)
+expose no tool that can write or delete a file. Every storage read tool is
+annotated `readOnlyHint`, so clients can tell they are safe.
+
+Writing and deleting files needs the separate **`storage-write`** server,
+hosted at its own path (`/storage-write`) so a client connector has to be
+added deliberately:
+
+```bash
+uvx --python 3.13 oceanum-mcp storage-write          # local, stdio
+oceanum-mcp storage-write --transport http           # hosted at /storage-write
+```
+
+Risks of enabling it:
+
+- Any agent connected to `storage-write` can **overwrite or delete files** in
+  your Oceanum storage, including recursive deletes of directories, with your
+  own permissions. Deletes are not reversible.
+- An agent can be steered by content it reads (a file, a datasource
+  description, a web page) into calling these tools. Only connect it to
+  clients that ask you to approve each tool call, and check the exact path.
+
+What the server does to limit that:
+
+- `write_file` and `delete_file` are annotated `destructiveHint: true`, so
+  clients that honour annotations ask before calling them.
+- Calls always run as the asking user's own token, never a shared service
+  credential.
+- Every write or delete is logged on the `oceanum_mcp.audit` logger with the
+  caller's verified identity, the path and the MCP request ID, before and
+  after the operation.
+- `OCEANUM_MCP_READ_ONLY=1` disables the write tools on this server too.
+
+**Upgrading from 0.6 and earlier:** `write_file` and `delete_file` used to be
+part of `storage` and `combined`. Switch to `storage-write` if you need them.
 
 ## Prerequisites
 
@@ -34,7 +73,7 @@ Or run directly with `uvx`. Pass `--python 3.13` so uv doesn't pick Python
 ```bash
 uvx --python 3.13 oceanum-mcp              # combined server (default)
 uvx --python 3.13 oceanum-mcp datamesh     # datamesh only
-uvx --python 3.13 oceanum-mcp storage      # storage only
+uvx --python 3.13 oceanum-mcp storage      # storage only (read-only)
 uvx --python 3.13 oceanum-mcp --list       # show available servers
 ```
 
@@ -654,6 +693,11 @@ Disabled when the server runs with `OCEANUM_MCP_READ_ONLY` set.
 
 ## Storage Tools
 
+`list_files`, `file_exists`, `read_file` and `file_info` are read-only and
+available in `storage`, `combined` and `storage-write`. `write_file` and
+`delete_file` are only in the opt-in `storage-write` server (see
+[Read-only by default](#read-only-by-default-storage-writes-are-opt-in)).
+
 ### `list_files`
 
 List files and directories in Oceanum cloud storage.
@@ -681,7 +725,8 @@ Read the contents of a text file from storage.
 
 ### `write_file`
 
-Write text content to a file in storage.
+`storage-write` only. Destructive. Write text content to a file in storage,
+overwriting it if it exists. Audit-logged.
 
 | Parameter | Type   | Description           |
 | --------- | ------ | --------------------- |
@@ -690,7 +735,8 @@ Write text content to a file in storage.
 
 ### `delete_file`
 
-Delete a file or directory from storage.
+`storage-write` only. Destructive and not reversible. Delete a file or
+directory from storage. Audit-logged.
 
 | Parameter   | Type   | Description                           |
 | ----------- | ------ | ------------------------------------- |
