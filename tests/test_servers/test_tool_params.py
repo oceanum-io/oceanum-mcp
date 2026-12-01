@@ -31,14 +31,22 @@ EXPECTED_REQUIRED: dict[str, dict[str, set[str]]] = {
         "load_datasource": {"datasource_id"},
         "update_metadata": {"datasource_id"},
         "get_verified_examples": {"datasource_id"},
+        "describe_result": {"result_id"},
     },
     "oceanum_mcp.servers.storage.server": {
         "list_files": set(),
         "file_exists": {"path"},
         "read_file": {"path"},
+        "file_info": {"path"},
+    },
+    # Opt-in write server (oceanum-mcp#42): the read tools plus writes.
+    "oceanum_mcp.servers.storage_write.server": {
+        "list_files": set(),
+        "file_exists": {"path"},
+        "read_file": {"path"},
+        "file_info": {"path"},
         "write_file": {"path", "content"},
         "delete_file": {"path"},
-        "file_info": {"path"},
     },
 }
 
