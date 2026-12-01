@@ -6,11 +6,50 @@ An [MCP](https://modelcontextprotocol.io/) server package that provides AI assis
 
 This package contains multiple MCP servers, selectable at runtime:
 
-| Server     | Description                                                   |
-| ---------- | ------------------------------------------------------------- |
-| `datamesh` | Search, query, and manage ocean/environmental datasets        |
-| `storage`  | List, read, write, and delete files in Oceanum cloud storage  |
-| `combined` | All tools from both servers under a single endpoint (default) |
+| Server          | Description                                                                 |
+| --------------- | --------------------------------------------------------------------------- |
+| `datamesh`      | Search, query, and manage ocean/environmental datasets                      |
+| `storage`       | List and read files in Oceanum cloud storage (read-only)                    |
+| `combined`      | Datamesh plus the read-only storage tools under a single endpoint (default) |
+| `storage-write` | **Opt-in.** The `storage` tools plus `write_file` and `delete_file`         |
+
+### Read-only by default; storage writes are opt-in
+
+`combined` and `storage` (and their hosted paths, `/combined` and `/storage`)
+expose no tool that can write or delete a file. Every storage read tool is
+annotated `readOnlyHint`, so clients can tell they are safe.
+
+Writing and deleting files needs the separate **`storage-write`** server,
+hosted at its own path (`/storage-write`) so a client connector has to be
+added deliberately:
+
+```bash
+uvx --python 3.13 oceanum-mcp storage-write          # local, stdio
+oceanum-mcp storage-write --transport http           # hosted at /storage-write
+```
+
+Risks of enabling it:
+
+- Any agent connected to `storage-write` can **overwrite or delete files** in
+  your Oceanum storage, including recursive deletes of directories, with your
+  own permissions. Deletes are not reversible.
+- An agent can be steered by content it reads (a file, a datasource
+  description, a web page) into calling these tools. Only connect it to
+  clients that ask you to approve each tool call, and check the exact path.
+
+What the server does to limit that:
+
+- `write_file` and `delete_file` are annotated `destructiveHint: true`, so
+  clients that honour annotations ask before calling them.
+- Calls always run as the asking user's own token, never a shared service
+  credential.
+- Every write or delete is logged on the `oceanum_mcp.audit` logger with the
+  caller's verified identity, the path and the MCP request ID, before and
+  after the operation.
+- `OCEANUM_MCP_READ_ONLY=1` disables the write tools on this server too.
+
+**Upgrading from 0.6 and earlier:** `write_file` and `delete_file` used to be
+part of `storage` and `combined`. Switch to `storage-write` if you need them.
 
 ## Prerequisites
 
@@ -34,7 +73,7 @@ Or run directly with `uvx`. Pass `--python 3.13` so uv doesn't pick Python
 ```bash
 uvx --python 3.13 oceanum-mcp              # combined server (default)
 uvx --python 3.13 oceanum-mcp datamesh     # datamesh only
-uvx --python 3.13 oceanum-mcp storage      # storage only
+uvx --python 3.13 oceanum-mcp storage      # storage only (read-only)
 uvx --python 3.13 oceanum-mcp --list       # show available servers
 ```
 
@@ -343,6 +382,52 @@ The intended workflow is: `search_catalog` → `get_datasource_info` → `stage_
 results inline, or `export_query` to write large results to a file that analysis
 code reads directly.
 
+### Semantic layer: valid operations for every variable
+
+Each variable's kind is classified from the `standard_name`, `units` and
+`long_name` Datamesh already returns for it, for every datasource, with no
+per-datasource configuration. Matching is on name tokens and units, so
+non-CF names such as `sea_surface_wave_peak_direction` or
+`tidal_eastward_velocity_timeseries` are recognised too.
+
+| Kind | Recognised by | Allowed over time | Allowed over space |
+|---|---|---|---|
+| `state` | any other named or unit-carrying quantity (wave height, period, depth, fraction) | mean, min, max, std, nearest, linear | same |
+| `direction` | "direction" in the name (not "directional spread") | nearest | nearest |
+| `vector_component` | "eastward" / "northward" in the name | mean, min, max, std, nearest, linear | same |
+| `accumulated` | `*_amount`, "accumulated", or precipitation/rain/snow/runoff/evaporation without a rate unit | the above plus sum | mean, min, max, std, nearest, linear |
+| `mask` | `land_binary_mask`, `*_mask`, `*_flag`, "status" | min, max, mean, nearest | same |
+
+`stage_query`, `query_data` and `export_query` **refuse**, before anything is
+staged, an `aggregate_operations`, `time_resample` or `geofilter_interp` value
+a requested variable's kind does not allow, with a tool error naming the
+allowed values. For example, `sum` over time on a wave height, or a `mean` or
+linear interpolation of a direction (use `nearest`, or fetch the values and
+compute a circular mean). With no `variables` named, every variable is
+checked. An unspecified `time_resample` is checked as `mean`; an unspecified
+`geofilter_interp` as `linear` (the Datamesh default).
+
+A variable with no `standard_name`, `long_name` or `units` is unclassified
+and runs as before, as does every query when the datasource's metadata cannot
+be read. The record is fetched once per caller per datasource and cached for
+10 minutes. `get_datasource_info` (summary view) lists the variables by kind
+(`semantic.kinds`), where it fits the summary's size budget; `detail="full"`
+is the record as served.
+
+### Answer tier and semantic coverage
+
+Every successful `stage_query`, `query_data` and `export_query` response
+carries these fields (the contract other Oceanum agents build on, defined in
+`oceanum_mcp/common/semantic.py`):
+
+| Field | Values | Meaning |
+|---|---|---|
+| `semantic_coverage` | `full`, `partial`, `none` | Whether every variable in the response was classified (`full`), only some (`partial`, the rest in `semantic_unclassified`), or none / no readable metadata (`none`) |
+| `tier` | `governed`, `ungoverned` | `governed` when coverage is `full` and the request's operations were checked and passed; `ungoverned` otherwise |
+| `units` | `{variable: units}` | From the datasource metadata, else from the data's own `units` attributes |
+| `datasource_id` | string | The datasource queried |
+| `cycle_time` | ISO 8601 or `null` | Forecasts and nowcasts (by tags or id) only: the cycle the values come from, from the data's `cycle` attribute. `null`, with `cycle_time_note`, when Datamesh does not report it |
+
 ### `search_catalog`
 
 Search the Datamesh catalog with optional text search, time range, and bounding box filters.
@@ -604,6 +689,28 @@ pass/fail, worst-of-k over `--repeats`, and `regressions` against
 `--baseline`. The *Verified query run* workflow runs it on demand and on
 every release, uploading the report.
 
+### Result handles: `result_id` and `describe_result`
+
+Every staged `stage_query` response carries a `result_id` (and
+`result_expires_at`, 24 hours on). Pass it instead of re-stating the query:
+
+- `query_data(datasource_id, result_id=...)` and
+  `export_query(datasource_id, result_id=...)` replay exactly the staged query.
+  Pass the same `datasource_id` and no other query parameter (refused
+  otherwise); delivery parameters such as `path` or `format` still apply.
+  On a hosted server `export_query` then returns the gateway download URL.
+- `describe_result(result_id)` returns the query as `oceanql` -- usable as an
+  EIDOS view's `oceanql` source or in sandbox code as
+  `Connector().query(**oceanql)` -- with its size, variables and units, and a
+  W3C PROV-shaped `provenance` record (query, datasource, cycle when known,
+  tool version, time, caller digest) to cite under any number derived from it.
+
+A handle is bound to the caller who staged it and always runs as the caller.
+Until Datamesh can cache a result by ID it is self-contained and **unsigned**:
+its expiry and provenance are only as trustworthy as the client holding it,
+and each reuse re-runs the query. See
+[docs/backend-request-result-cache.md](docs/backend-request-result-cache.md).
+
 ### `load_datasource`
 
 Summarize an entire datasource. Gridded datasources are opened lazily (no data
@@ -629,6 +736,11 @@ Disabled when the server runs with `OCEANUM_MCP_READ_ONLY` set.
 | `details`       | string       | URL for datasource details   |
 
 ## Storage Tools
+
+`list_files`, `file_exists`, `read_file` and `file_info` are read-only and
+available in `storage`, `combined` and `storage-write`. `write_file` and
+`delete_file` are only in the opt-in `storage-write` server (see
+[Read-only by default](#read-only-by-default-storage-writes-are-opt-in)).
 
 ### `list_files`
 
@@ -657,7 +769,8 @@ Read the contents of a text file from storage.
 
 ### `write_file`
 
-Write text content to a file in storage.
+`storage-write` only. Destructive. Write text content to a file in storage,
+overwriting it if it exists. Audit-logged.
 
 | Parameter | Type   | Description           |
 | --------- | ------ | --------------------- |
@@ -666,7 +779,8 @@ Write text content to a file in storage.
 
 ### `delete_file`
 
-Delete a file or directory from storage.
+`storage-write` only. Destructive and not reversible. Delete a file or
+directory from storage. Audit-logged.
 
 | Parameter   | Type   | Description                           |
 | ----------- | ------ | ------------------------------------- |

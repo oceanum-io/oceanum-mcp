@@ -43,7 +43,9 @@ def test_server_registry_keys():
     assert "combined" in SERVER_REGISTRY
 
 
-@pytest.mark.parametrize("server", ["combined", "datamesh", "storage"])
+@pytest.mark.parametrize(
+    "server", ["combined", "datamesh", "storage", "storage-write"]
+)
 async def test_server_info_reports_package_version(server):
     """serverInfo.version is oceanum-mcp's, not FastMCP's (OCE-366), so a
     deployment can be identified from the client."""

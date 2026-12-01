@@ -104,53 +104,6 @@ class TestReadFile:
             assert "too large" in result
 
 
-class TestWriteFile:
-    def test_writes_content(self):
-        mock_fs = _mock_filesystem()
-        mock_file = MagicMock()
-        mock_file.__enter__ = MagicMock(return_value=mock_file)
-        mock_file.__exit__ = MagicMock(return_value=False)
-        mock_fs.open.return_value = mock_file
-
-        with patch(
-            "oceanum_mcp.servers.storage.server.get_storage_filesystem",
-            return_value=mock_fs,
-        ):
-            from oceanum_mcp.servers.storage.server import write_file
-
-            result = write_file("/data/output.txt", "hello world")
-            assert "Written" in result
-            assert "11 bytes" in result
-            mock_file.write.assert_called_once_with("hello world")
-
-
-class TestDeleteFile:
-    def test_deletes_file(self):
-        mock_fs = _mock_filesystem()
-
-        with patch(
-            "oceanum_mcp.servers.storage.server.get_storage_filesystem",
-            return_value=mock_fs,
-        ):
-            from oceanum_mcp.servers.storage.server import delete_file
-
-            result = delete_file("/data/old.nc")
-            assert "Deleted" in result
-            mock_fs.rm.assert_called_once_with("/data/old.nc", recursive=False)
-
-    def test_deletes_recursive(self):
-        mock_fs = _mock_filesystem()
-
-        with patch(
-            "oceanum_mcp.servers.storage.server.get_storage_filesystem",
-            return_value=mock_fs,
-        ):
-            from oceanum_mcp.servers.storage.server import delete_file
-
-            delete_file("/data/dir", recursive=True)
-            mock_fs.rm.assert_called_once_with("/data/dir", recursive=True)
-
-
 class TestFileInfo:
     def test_returns_info(self):
         mock_fs = _mock_filesystem()
@@ -172,19 +125,66 @@ class TestFileInfo:
             assert "4096" in result
 
 
+class TestWriteFile:
+    def test_writes_content(self):
+        mock_fs = _mock_filesystem()
+        mock_file = MagicMock()
+        mock_file.__enter__ = MagicMock(return_value=mock_file)
+        mock_file.__exit__ = MagicMock(return_value=False)
+        mock_fs.open.return_value = mock_file
+
+        with patch(
+            "oceanum_mcp.servers.storage_write.server.get_storage_filesystem",
+            return_value=mock_fs,
+        ):
+            from oceanum_mcp.servers.storage_write.server import write_file
+
+            result = write_file("/data/output.txt", "hello world")
+            assert "Written" in result
+            assert "11 bytes" in result
+            mock_file.write.assert_called_once_with("hello world")
+
+
+class TestDeleteFile:
+    def test_deletes_file(self):
+        mock_fs = _mock_filesystem()
+
+        with patch(
+            "oceanum_mcp.servers.storage_write.server.get_storage_filesystem",
+            return_value=mock_fs,
+        ):
+            from oceanum_mcp.servers.storage_write.server import delete_file
+
+            result = delete_file("/data/old.nc")
+            assert "Deleted" in result
+            mock_fs.rm.assert_called_once_with("/data/old.nc", recursive=False)
+
+    def test_deletes_recursive(self):
+        mock_fs = _mock_filesystem()
+
+        with patch(
+            "oceanum_mcp.servers.storage_write.server.get_storage_filesystem",
+            return_value=mock_fs,
+        ):
+            from oceanum_mcp.servers.storage_write.server import delete_file
+
+            delete_file("/data/dir", recursive=True)
+            mock_fs.rm.assert_called_once_with("/data/dir", recursive=True)
+
+
 class TestReadOnlyMode:
     async def test_read_only_disables_write_tools(self, monkeypatch):
         import importlib
 
-        import oceanum_mcp.servers.storage.server as storage_server
+        import oceanum_mcp.servers.storage_write.server as write_server
 
         monkeypatch.setenv("OCEANUM_MCP_READ_ONLY", "1")
         try:
-            reloaded = importlib.reload(storage_server)
+            reloaded = importlib.reload(write_server)
             tools = {t.name for t in await reloaded.mcp.list_tools()}
             assert "write_file" not in tools
             assert "delete_file" not in tools
             assert "read_file" in tools
         finally:
             monkeypatch.delenv("OCEANUM_MCP_READ_ONLY")
-            importlib.reload(storage_server)
+            importlib.reload(write_server)

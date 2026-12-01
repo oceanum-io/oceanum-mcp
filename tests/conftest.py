@@ -14,7 +14,7 @@ import pytest
 from oceanum.datamesh.query import Container, Query, Stage
 
 import oceanum_mcp.servers.datamesh.server as datamesh_server
-from oceanum_mcp.common import notices
+from oceanum_mcp.common import notices, semantic
 
 
 def make_stage(
@@ -83,3 +83,12 @@ def _isolate_notices(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     notices._warned.clear()
     notices._service.clear()
     client.close()
+
+
+@pytest.fixture(autouse=True)
+def _clear_semantic_cache() -> Iterator[None]:
+    """The semantic layer caches datasource records per credential (#49);
+    tests share one credential, so no test may see another's records."""
+    semantic.record_cache.clear()
+    yield
+    semantic.record_cache.clear()
