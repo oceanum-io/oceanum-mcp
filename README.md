@@ -667,6 +667,28 @@ Accepts the same query parameters as `query_data` plus:
 | `overwrite` | bool   | Overwrite an existing file (default false)                               |
 | `confirm_size_bytes` | int | Bytes (in the chosen format) the user agreed to export; required above 1 GB; exact match (within 5% on hosted) |
 
+### Result handles: `result_id` and `describe_result`
+
+Every staged `stage_query` response carries a `result_id` (and
+`result_expires_at`, 24 hours on). Pass it instead of re-stating the query:
+
+- `query_data(datasource_id, result_id=...)` and
+  `export_query(datasource_id, result_id=...)` replay exactly the staged query.
+  Pass the same `datasource_id` and no other query parameter (refused
+  otherwise); delivery parameters such as `path` or `format` still apply.
+  On a hosted server `export_query` then returns the gateway download URL.
+- `describe_result(result_id)` returns the query as `oceanql` -- usable as an
+  EIDOS view's `oceanql` source or in sandbox code as
+  `Connector().query(**oceanql)` -- with its size, variables and units, and a
+  W3C PROV-shaped `provenance` record (query, datasource, cycle when known,
+  tool version, time, caller digest) to cite under any number derived from it.
+
+A handle is bound to the caller who staged it and always runs as the caller.
+Until Datamesh can cache a result by ID it is self-contained and **unsigned**:
+its expiry and provenance are only as trustworthy as the client holding it,
+and each reuse re-runs the query. See
+[docs/backend-request-result-cache.md](docs/backend-request-result-cache.md).
+
 ### `load_datasource`
 
 Summarize an entire datasource. Gridded datasources are opened lazily (no data
