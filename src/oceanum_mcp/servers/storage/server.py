@@ -1,6 +1,11 @@
-"""Oceanum Storage MCP server.
+"""Oceanum Storage MCP server (read-only).
 
-Exposes the Oceanum cloud storage filesystem as MCP tools for AI assistants.
+Exposes the Oceanum cloud storage filesystem as read-only MCP tools. This is
+the server mounted by ``combined`` and served at the hosted ``/storage`` path,
+so it carries no tool that can change or remove a file (oceanum-mcp#42).
+Writes and deletes live in the opt-in ``storage-write`` server
+(``oceanum_mcp.servers.storage_write.server``), which a client has to add
+deliberately.
 """
 
 from __future__ import annotations
@@ -9,15 +14,18 @@ from fastmcp import FastMCP
 
 from oceanum_mcp import __version__
 from oceanum_mcp.common.client import get_storage_filesystem
-from oceanum_mcp.common.config import is_read_only
+
+# Every tool here only reads. Pinned by tests: combined and the hosted
+# /storage path must never list a tool without readOnlyHint.
+READ_TOOL = {"readOnlyHint": True, "openWorldHint": True}
 
 mcp = FastMCP(
     "Oceanum Storage",
     version=__version__,
     instructions=(
-        "Access the Oceanum cloud storage platform. "
-        "Use list_files to browse, read_file/write_file for content, "
-        "and delete_file to remove files."
+        "Read-only access to the Oceanum cloud storage platform. "
+        "Use list_files to browse, file_info and file_exists to inspect, "
+        "and read_file for content. This server cannot write or delete files."
     ),
 )
 
@@ -27,7 +35,7 @@ mcp = FastMCP(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_TOOL)
 def list_files(
     path: str = "/",
     recursive: bool = False,
@@ -51,7 +59,7 @@ def list_files(
     return "\n".join(lines) if lines else f"Empty directory: {path}"
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_TOOL)
 def file_exists(path: str) -> str:
     """Check if a file or directory exists in Oceanum storage.
 
@@ -66,7 +74,7 @@ def file_exists(path: str) -> str:
     return f"{'EXISTS' if result else 'NOT FOUND'}: {path}"
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_TOOL)
 def read_file(path: str) -> str:
     """Read the contents of a text file from Oceanum storage.
 
@@ -87,42 +95,7 @@ def read_file(path: str) -> str:
         return f.read()
 
 
-@mcp.tool()
-def write_file(path: str, content: str) -> str:
-    """Write text content to a file in Oceanum storage.
-
-    Creates the file if it doesn't exist, overwrites if it does.
-
-    Args:
-        path: Destination path in Oceanum storage.
-        content: Text content to write.
-
-    Returns:
-        Confirmation with bytes written.
-    """
-    fs = get_storage_filesystem()
-    with fs.open(path, "w") as f:
-        f.write(content)
-    return f"Written {len(content)} bytes to {path}"
-
-
-@mcp.tool()
-def delete_file(path: str, recursive: bool = False) -> str:
-    """Delete a file or directory from Oceanum storage.
-
-    Args:
-        path: Path to delete.
-        recursive: For directories, delete contents recursively.
-
-    Returns:
-        Confirmation message.
-    """
-    fs = get_storage_filesystem()
-    fs.rm(path, recursive=recursive)
-    return f"Deleted: {path}"
-
-
-@mcp.tool()
+@mcp.tool(annotations=READ_TOOL)
 def file_info(path: str) -> str:
     """Get metadata about a file or directory in Oceanum storage.
 
@@ -141,7 +114,3 @@ def file_info(path: str) -> str:
     ]
     return "\n".join(lines)
 
-
-if is_read_only():
-    # OCEANUM_MCP_READ_ONLY disables every write tool across servers.
-    mcp.disable(names={"write_file", "delete_file"})
