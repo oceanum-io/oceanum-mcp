@@ -3346,6 +3346,38 @@ def describe_result(result_id: str) -> str:
 
 
 @mcp.tool(annotations=READ_TOOL)
+def get_verified_examples(datasource_id: str, limit: int = 3) -> str:
+    """Worked examples for a datasource: questions with the exact tool calls
+    that answer them and the expected result, with units.
+
+    Use them to see how a question about this datasource maps onto
+    stage_query/query_data parameters. Only the `example` split is served;
+    held-out ground truth never is. An empty `verified_by` means the entry was
+    computed from live data but not yet signed off by a person.
+
+    Args:
+        datasource_id: The datasource to get examples for.
+        limit: Most examples to return (default 3, at most 10).
+
+    Returns:
+        JSON with datasource_id, count and examples (id, questions,
+        tool_calls, expected, note, verified_by).
+    """
+    from oceanum_mcp import verified
+
+    found = verified.examples_for(datasource_id, min(max(limit, 0), 10))
+    return to_json({"datasource_id": datasource_id, "count": len(found), "examples": found})
+
+
+@mcp.resource("verified://examples/{datasource_id}", mime_type="application/json")
+def verified_examples_resource(datasource_id: str) -> str:
+    """The example-split verified queries for a datasource (#44)."""
+    from oceanum_mcp import verified
+
+    return to_json(verified.examples_for(datasource_id, 10))
+
+
+@mcp.tool(annotations=READ_TOOL)
 def load_datasource(datasource_id: str) -> str:
     """Summarize an entire datasource.
 

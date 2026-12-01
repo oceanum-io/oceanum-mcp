@@ -1,0 +1,43 @@
+name: Verified query run
+
+# On demand, and on every release so each model/prompt/tool release records a
+# run (#44). Runs the verified entries' own tool calls against the hosted
+# server; the report is uploaded as an artifact and summarised on the run.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: MCP endpoint
+        default: https://mcp.oceanum.io/datamesh
+      split:
+        description: example or holdout
+        default: example
+      repeats:
+        description: repeats (worst-of-k)
+        default: "1"
+  release:
+    types: [published]
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      DATAMESH_TOKEN: ${{ secrets.DATAMESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install '.[dev]'
+      - name: Run
+        run: |
+          python scripts/run_verified.py tools \
+            --url "${{ inputs.url || 'https://mcp.oceanum.io/datamesh' }}" \
+            --split "${{ inputs.split || 'example' }}" \
+            --repeats "${{ inputs.repeats || '1' }}" \
+            --label "${{ github.event_name }} ${{ github.ref_name }} ${{ github.sha }}" \
+            --out verified-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-report-${{ github.run_id }}
+          path: verified-report.json

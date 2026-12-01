@@ -667,6 +667,28 @@ Accepts the same query parameters as `query_data` plus:
 | `overwrite` | bool   | Overwrite an existing file (default false)                               |
 | `confirm_size_bytes` | int | Bytes (in the chosen format) the user agreed to export; required above 1 GB; exact match (within 5% on hosted) |
 
+### Verified queries: `get_verified_examples`
+
+`src/oceanum_mcp/verified/queries.json` holds verified question -> query
+pairs (#44): 2-4 phrasings, the exact tool calls that answer them, and the
+expected result with units and a tolerance. An entry is either an `example`
+(served to agents by `get_verified_examples(datasource_id, limit)` and the
+`verified://examples/{datasource_id}` resource) or `holdout` (never served;
+ground truth for regression runs and the benchmark), never both. An entry
+moves to `holdout` only with two human sign-offs in `verified_by`.
+
+The seed set (26 entries: point and area statistics, quantiles, tides, a
+forecast freshness check, three "no data here" cases and two refusals that
+need #49) was computed from live Datamesh on 2026-11-30 and is all `example`
+with an empty `verified_by`, awaiting sign-off.
+
+`scripts/run_verified.py tools --url <endpoint> --split example --out run.json`
+replays the entries' tool calls and scores them; `agent --agent-cmd "<cmd>"`
+scores an agent's structured answers instead. Reports give per-item
+pass/fail, worst-of-k over `--repeats`, and `regressions` against
+`--baseline`. The *Verified query run* workflow runs it on demand and on
+every release, uploading the report.
+
 ### Result handles: `result_id` and `describe_result`
 
 Every staged `stage_query` response carries a `result_id` (and
