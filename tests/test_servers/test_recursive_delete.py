@@ -32,7 +32,9 @@ class Storage:
         below = {f[len(folder) :] for f in self.files if f.startswith(folder)}
         dirs = {b.split("/")[0] + "/" for b in below if "/" in b}
         return [{"name": folder + d, "contentType": "folder"} for d in sorted(dirs)] + [
-            {"name": folder + f, "contentType": "text/plain"} for f in sorted(below) if "/" not in f
+            {"name": folder + f, "contentType": "text/plain"}
+            for f in sorted(below)
+            if "/" not in f
         ]
 
 
@@ -44,7 +46,9 @@ def storage():
         def log_message(self, *args: object) -> None:
             pass
 
-        def _answer(self, status: int, body: bytes = b"", kind: str = "text/plain") -> None:
+        def _answer(
+            self, status: int, body: bytes = b"", kind: str = "text/plain"
+        ) -> None:
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
@@ -70,17 +74,21 @@ def storage():
             path = self._path()
             folder = path.endswith("/") and bool(state.listing(path))
             found = folder or path in state.files
-            self._answer(200 if found else 404, kind="folder" if folder else "text/plain")
+            self._answer(
+                200 if found else 404, kind="folder" if folder else "text/plain"
+            )
 
         def do_DELETE(self) -> None:
             path = self._path()
             state.before_delete()
-            below = {f for f in state.files if path.endswith("/") and f.startswith(path)}
+            below = {
+                f for f in state.files if path.endswith("/") and f.startswith(path)
+            }
             state.files -= below | {path}
             self._answer(204)
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, args=(0.01,), daemon=True).start()
     fs = FileSystem(token="fake", service=f"http://127.0.0.1:{httpd.server_port}")
     with patch.object(write_server, "get_storage_filesystem", return_value=fs):
         yield state
@@ -93,7 +101,9 @@ def delete(path: str, confirm: str | None = "same") -> str:
     return write_server.delete_file(path, recursive=True, confirm_path=confirm)
 
 
-@pytest.mark.parametrize("path", ["proj/flat", "/proj/flat", "proj/flat/", "/proj/flat/"])
+@pytest.mark.parametrize(
+    "path", ["proj/flat", "/proj/flat", "proj/flat/", "/proj/flat/"]
+)
 def test_a_confirmed_flat_folder_goes_and_nothing_else(storage, path):
     before = set(storage.files)
     delete(path)
@@ -125,7 +135,13 @@ def test_a_folder_with_subfolders_is_refused(storage, path):
     "path",
     ["", "/", "//", ".", "..", "proj/dir/..", "proj/./dir", "proj//dir", "proj/dir//"]
     + ["proj/dir/\n", "proj/dir/\t", "proj/dir/\r\n", " proj/dir", "proj/dir/ "]
-    + ["proj/dir%2F", "proj/dir/?file_prefix=s", "proj/dir/#", "proj\\dir"],
+    + [
+        "proj/dir%2F",
+        "proj/dir/?file_prefix=s",
+        "proj/dir/#",
+        "proj\\dir",
+        "proj/d\nir",
+    ],
 )
 def test_the_root_and_paths_a_url_would_reinterpret_are_refused(storage, path):
     with pytest.raises(ToolError, match="Nothing was deleted"):
@@ -164,13 +180,72 @@ def test_a_failed_listing_deletes_nothing(storage, status):
 def test_a_subfolder_created_during_the_delete_survives(storage):
     late = "proj/flat/new/late.nc"
     storage.before_delete = lambda: storage.files.add(late)
-    with pytest.raises(OSError, match="not empty"):
+    with pytest.raises(ToolError, match="2 of the 2 files.*not empty"):
         delete("proj/flat")
     assert late in storage.files
+
+
+def test_a_failure_part_way_says_how_much_went(storage):
+    def fail_second() -> None:
+        if "proj/flat/a.nc" not in storage.files:
+            storage.files.add("proj/flat/b.nc")
+            raise ConnectionError
+
+    storage.before_delete = fail_second
+    with pytest.raises(ToolError, match="Stopped part-way: 1 of the 2 files"):
+        delete("proj/flat")
+    assert "proj/flat/b.nc" in storage.files
+
+
+@pytest.mark.parametrize("path", ["proj/flat", "proj/one.nc"])
+def test_the_client_is_never_asked_for_a_recursive_delete(storage, path):
+    fs = write_server.get_storage_filesystem()
+    with patch.object(fs, "rm", wraps=fs.rm) as rm:
+        delete(path)
+    assert rm.call_args_list and all(
+        c.kwargs == {"recursive": False} for c in rm.call_args_list
+    )
+
+
+def test_names_with_spaces_and_unicode_are_deleted(storage):
+    names = {
+        "my dir/a b.nc",
+        "my dir/mar\u00e9e.nc",
+        "my dir/shot\u202f1.png",
+        "my dir/a+b&c.nc",
+    }
+    storage.files |= names
+    before = set(storage.files)
+    delete("my dir")
+    assert storage.files == before - names
+
+
+def test_an_entry_named_as_the_folder_itself_is_refused(storage):
+    real = storage.listing
+    storage.listing = lambda folder: [{"name": folder}, *real(folder)]
+    before = set(storage.files)
+    with pytest.raises(ToolError, match="Nothing was deleted"):
+        delete("proj/flat")
+    assert storage.files == before
 
 
 def test_without_recursive_a_folder_with_files_is_not_deleted(storage):
     before = set(storage.files)
     with pytest.raises(OSError, match="not empty"):
         write_server.delete_file("proj/flat/")
+    assert storage.files == before
+
+
+@pytest.mark.parametrize(
+    "name", ["proj/one.nc", "proj/flat/sub/x.nc", "proj/flatter/x.nc"]
+)
+def test_an_entry_outside_the_folder_is_refused(storage, name):
+    real = storage.listing
+    storage.listing = lambda folder: [
+        *real(folder),
+        {"name": name, "contentType": "text/plain"},
+    ]
+    before = set(storage.files)
+    with pytest.raises(ToolError, match="Nothing was deleted"):
+        delete("proj/flat")
     assert storage.files == before

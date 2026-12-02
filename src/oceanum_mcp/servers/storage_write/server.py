@@ -16,6 +16,7 @@ tools here.
 
 from __future__ import annotations
 
+import unicodedata
 from contextlib import suppress
 from typing import Any
 
@@ -93,7 +94,7 @@ def _literal_path(path: str) -> bool:
     outer space, or empty or dot segment."""
     segments = path.removeprefix("/").removesuffix("/").split("/")
     return (
-        path.isprintable()
+        not any(unicodedata.category(c) == "Cc" for c in path)
         and path == path.strip()
         and not set(path) & set("?#%\\")
         and not set(segments) & {"", ".", ".."}
@@ -130,6 +131,7 @@ def _delete_folder(fs: Any, path: str, confirm_path: str | None) -> None:
         name
         for name, kind in names
         if kind != "file"
+        or name.endswith("/")
         or not _literal_path(name)
         or name.lstrip("/").rpartition("/")[0] + "/" != folder
     ]
@@ -139,10 +141,19 @@ def _delete_folder(fs: Any, path: str, confirm_path: str | None) -> None:
             f"safely ({', '.join(map(repr, other[:5]))}{', ...' if len(other) > 5 else ''}): "
             "delete each of them first."
         )
-    for name, _ in names:
-        fs.rm(name, recursive=False)
-    with suppress(FileNotFoundError):  # the folder may go with its last file
-        fs.rm(folder, recursive=False)
+    deleted = 0
+    try:
+        for name, _ in names:
+            with suppress(FileNotFoundError):  # already gone
+                fs.rm(name, recursive=False)
+            deleted += 1
+        with suppress(FileNotFoundError):  # the folder may go with its last file
+            fs.rm(folder, recursive=False)
+    except Exception as exc:
+        raise ToolError(
+            f"Stopped part-way: {deleted} of the {len(names)} files in {path!r} are deleted, "
+            f"and the folder remains. {type(exc).__name__}: {exc}"
+        ) from exc
 
 
 @mcp.tool(annotations=WRITE_TOOL)
@@ -157,7 +168,8 @@ def delete_file(
     Args:
         path: Path to delete.
         recursive: For a directory, delete the files in it too. Needs
-            confirm_path, and is refused if the directory has subdirectories.
+            confirm_path, and is refused if the directory has subdirectories
+            or a name (or path) contains '?', '#', '%' or a backslash.
         confirm_path: Required with recursive: the same value as path, once the
             user has confirmed it.
 

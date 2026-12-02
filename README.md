@@ -47,7 +47,8 @@ What the server does to limit that:
   caller's verified identity, the path and the MCP request ID, before and
   after the operation.
 - `delete_file(recursive=True)` is refused unless `confirm_path` equals `path`,
-  and when the directory has subdirectories.
+  when the directory has subdirectories, and when the path or a file name in it
+  contains `?`, `#`, `%`, a backslash or a control character.
 - `OCEANUM_MCP_READ_ONLY=1` disables the write tools on this server too.
 
 **Upgrading from 0.6 and earlier:** `write_file` and `delete_file` used to be
