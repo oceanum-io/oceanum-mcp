@@ -16,6 +16,7 @@ tools here.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from typing import Any
 
 from fastmcp import FastMCP
@@ -86,32 +87,68 @@ def write_file(path: str, content: str) -> str:
     return f"Written {len(content)} bytes to {path}"
 
 
-def _check_recursive_delete(fs: Any, path: str, confirm_path: str | None) -> None:
-    """Refuse a recursive delete that is not confirmed or goes deeper than one folder.
+def _literal_path(path: str) -> bool:
+    """Whether ``path`` names one thing below the root, and the URL the storage client
+    builds from it means the same path: no query, fragment, escape, control character,
+    outer space, or empty or dot segment."""
+    segments = path.removeprefix("/").removesuffix("/").split("/")
+    return (
+        path.isprintable()
+        and path == path.strip()
+        and not set(path) & set("?#%\\")
+        and not set(segments) & {"", ".", ".."}
+    )
 
-    Fails closed: an error listing the folder propagates, and nothing is deleted.
+
+def _delete_folder(fs: Any, path: str, confirm_path: str | None) -> None:
+    """Delete a folder and the files directly in it, or refuse and delete nothing.
+
+    Deletes exactly the files it listed, then the empty folder. It never asks the client
+    for a recursive delete, which lists again and follows whatever it finds. An error
+    listing the folder propagates before anything is deleted.
     """
     if confirm_path != path:
         raise ToolError(
             "Nothing was deleted. A recursive delete needs confirm_path to equal "
             f"path ({path!r}). Confirm the exact path with the user first."
         )
-    try:
-        # Storage lists a folder only with its trailing slash, and answers 404 for
-        # an empty folder or a file.
-        contents = fs.ls(path.rstrip("/") + "/", detail=True)
-    except FileNotFoundError:
-        return
-    subfolders = [item["name"] for item in contents if item["type"] == "directory"]
-    if subfolders:
+    if not _literal_path(path):
         raise ToolError(
-            f"Nothing was deleted. {path!r} has subfolders ({', '.join(subfolders[:5])}"
-            f"{', ...' if len(subfolders) > 5 else ''}): delete each of them first."
+            f"Nothing was deleted. {path!r} can't be deleted recursively: give a plain "
+            "path below the storage root, without '.', '..', '?', '#', '%' or '\\'."
         )
+    folder = path.strip("/") + "/"
+    try:
+        # Storage lists a folder only with its trailing slash, and answers 404 for an
+        # empty folder or a file.
+        names = [(item["name"], item["type"]) for item in fs.ls(folder, detail=True)]
+    except FileNotFoundError:
+        fs.rm(path, recursive=False)
+        return
+    # Anything that is not plainly a file directly in this folder counts as a subfolder.
+    other = [
+        name
+        for name, kind in names
+        if kind != "file"
+        or not _literal_path(name)
+        or name.lstrip("/").rpartition("/")[0] + "/" != folder
+    ]
+    if other:
+        raise ToolError(
+            f"Nothing was deleted. {path!r} has subfolders, or names that can't be deleted "
+            f"safely ({', '.join(map(repr, other[:5]))}{', ...' if len(other) > 5 else ''}): "
+            "delete each of them first."
+        )
+    for name, _ in names:
+        fs.rm(name, recursive=False)
+    with suppress(FileNotFoundError):  # the folder may go with its last file
+        fs.rm(folder, recursive=False)
 
 
 @mcp.tool(annotations=WRITE_TOOL)
-def delete_file(path: str, recursive: bool = False, confirm_path: str | None = None) -> str:
+def delete_file(
+    path: str, recursive: bool = False, confirm_path: str | None = None
+) -> str:
     """Delete a file or directory from Oceanum storage.
 
     Destructive and not reversible: confirm the exact path with the user
@@ -131,8 +168,9 @@ def delete_file(path: str, recursive: bool = False, confirm_path: str | None = N
     fs = get_storage_filesystem()
     try:
         if recursive:
-            _check_recursive_delete(fs, path, confirm_path)
-        fs.rm(path, recursive=recursive)
+            _delete_folder(fs, path, confirm_path)
+        else:
+            fs.rm(path, recursive=False)
     except Exception as exc:
         audit("delete", path, "failed", recursive=recursive, error=type(exc).__name__)
         raise

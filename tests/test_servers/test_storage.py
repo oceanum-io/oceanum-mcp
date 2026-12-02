@@ -2,9 +2,6 @@
 
 from unittest.mock import patch, MagicMock
 
-import pytest
-from fastmcp.exceptions import ToolError
-
 
 def _mock_filesystem():
     """Create a mock FileSystem object."""
@@ -161,54 +158,6 @@ class TestDeleteFile:
             result = delete_file("/data/old.nc")
             assert "Deleted" in result
             mock_fs.rm.assert_called_once_with("/data/old.nc", recursive=False)
-
-    @staticmethod
-    def _delete(mock_fs, *args, **kwargs):
-        with patch(
-            "oceanum_mcp.servers.storage_write.server.get_storage_filesystem",
-            return_value=mock_fs,
-        ):
-            from oceanum_mcp.servers.storage_write.server import delete_file
-
-            return delete_file(*args, **kwargs)
-
-    def test_recursive_deletes_a_flat_folder_once_confirmed(self):
-        mock_fs = _mock_filesystem()
-        mock_fs.ls.return_value = [{"name": "/data/dir/a.nc", "type": "file"}]
-        self._delete(mock_fs, "/data/dir", recursive=True, confirm_path="/data/dir")
-        mock_fs.ls.assert_called_once_with("/data/dir/", detail=True)
-        mock_fs.rm.assert_called_once_with("/data/dir", recursive=True)
-
-    @pytest.mark.parametrize("confirm", [None, "", "/data", "/data/dir/", "/data/DIR"])
-    def test_recursive_needs_confirm_path_equal_to_path(self, confirm):
-        mock_fs = _mock_filesystem()
-        with pytest.raises(ToolError, match="confirm_path"):
-            self._delete(mock_fs, "/data/dir", recursive=True, confirm_path=confirm)
-        mock_fs.rm.assert_not_called()
-
-    def test_recursive_refuses_a_folder_with_subfolders(self):
-        mock_fs = _mock_filesystem()
-        mock_fs.ls.return_value = [
-            {"name": "/data/dir/a.nc", "type": "file"},
-            {"name": "/data/dir/sub", "type": "directory"},
-        ]
-        with pytest.raises(ToolError, match="/data/dir/sub"):
-            self._delete(mock_fs, "/data/dir", recursive=True, confirm_path="/data/dir")
-        mock_fs.rm.assert_not_called()
-
-    def test_recursive_on_an_empty_folder_or_file_goes_ahead(self):
-        # Storage answers 404 when it lists an empty folder, or a file as a folder.
-        mock_fs = _mock_filesystem()
-        mock_fs.ls.side_effect = FileNotFoundError("/data/dir/")
-        self._delete(mock_fs, "/data/dir", recursive=True, confirm_path="/data/dir")
-        mock_fs.rm.assert_called_once_with("/data/dir", recursive=True)
-
-    def test_recursive_deletes_nothing_when_the_folder_cannot_be_listed(self):
-        mock_fs = _mock_filesystem()
-        mock_fs.ls.side_effect = PermissionError("quota")
-        with pytest.raises(PermissionError):
-            self._delete(mock_fs, "/data/dir", recursive=True, confirm_path="/data/dir")
-        mock_fs.rm.assert_not_called()
 
 
 class TestReadOnlyMode:

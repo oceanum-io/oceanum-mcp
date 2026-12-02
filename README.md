@@ -53,6 +53,9 @@ What the server does to limit that:
 **Upgrading from 0.6 and earlier:** `write_file` and `delete_file` used to be
 part of `storage` and `combined`. Switch to `storage-write` if you need them.
 
+**Upgrading from 0.7:** `delete_file(recursive=True)` now also needs `confirm_path`, and
+no longer deletes a directory that has subdirectories, or the storage root.
+
 ## Prerequisites
 
 Get an API token from [oceanum.io](https://oceanum.io). Set it as the `DATAMESH_TOKEN` environment variable
