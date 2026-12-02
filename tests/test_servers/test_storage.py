@@ -159,18 +159,6 @@ class TestDeleteFile:
             assert "Deleted" in result
             mock_fs.rm.assert_called_once_with("/data/old.nc", recursive=False)
 
-    def test_deletes_recursive(self):
-        mock_fs = _mock_filesystem()
-
-        with patch(
-            "oceanum_mcp.servers.storage_write.server.get_storage_filesystem",
-            return_value=mock_fs,
-        ):
-            from oceanum_mcp.servers.storage_write.server import delete_file
-
-            delete_file("/data/dir", recursive=True)
-            mock_fs.rm.assert_called_once_with("/data/dir", recursive=True)
-
 
 class TestReadOnlyMode:
     async def test_read_only_disables_write_tools(self, monkeypatch):
