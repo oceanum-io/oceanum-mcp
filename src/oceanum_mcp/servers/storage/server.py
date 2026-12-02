@@ -10,6 +10,8 @@ deliberately.
 
 from __future__ import annotations
 
+from contextlib import suppress
+
 from fastmcp import FastMCP
 
 from oceanum_mcp import __version__
@@ -50,11 +52,17 @@ def list_files(
         List of files with name, size, and type.
     """
     fs = get_storage_filesystem()
-    contents = fs.ls(path, detail=True, recursive=recursive)
+    # The client's ls is one level only, and its find hides errors, so walk here.
+    contents = fs.ls(path, detail=True)
+    if recursive:
+        for item in contents:  # grows as subdirectories are listed
+            if item["type"] == "directory":
+                with suppress(FileNotFoundError):  # storage answers 404 for an empty one
+                    contents.extend(fs.ls(item["name"], detail=True))
     lines = []
     for item in contents:
         kind = "dir" if item["type"] == "directory" else "file"
-        size = item.get("size", 0)
+        size = item.get("size") or 0
         lines.append(f"{kind}  {size:>10}  {item['name']}")
     return "\n".join(lines) if lines else f"Empty directory: {path}"
 
