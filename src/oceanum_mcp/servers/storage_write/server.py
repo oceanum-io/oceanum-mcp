@@ -16,7 +16,10 @@ tools here.
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 
 from oceanum_mcp import __version__
 from oceanum_mcp.common.audit import audit
@@ -83,8 +86,32 @@ def write_file(path: str, content: str) -> str:
     return f"Written {len(content)} bytes to {path}"
 
 
+def _check_recursive_delete(fs: Any, path: str, confirm_path: str | None) -> None:
+    """Refuse a recursive delete that is not confirmed or goes deeper than one folder.
+
+    Fails closed: an error listing the folder propagates, and nothing is deleted.
+    """
+    if confirm_path != path:
+        raise ToolError(
+            "Nothing was deleted. A recursive delete needs confirm_path to equal "
+            f"path ({path!r}). Confirm the exact path with the user first."
+        )
+    try:
+        # Storage lists a folder only with its trailing slash, and answers 404 for
+        # an empty folder or a file.
+        contents = fs.ls(path.rstrip("/") + "/", detail=True)
+    except FileNotFoundError:
+        return
+    subfolders = [item["name"] for item in contents if item["type"] == "directory"]
+    if subfolders:
+        raise ToolError(
+            f"Nothing was deleted. {path!r} has subfolders ({', '.join(subfolders[:5])}"
+            f"{', ...' if len(subfolders) > 5 else ''}): delete each of them first."
+        )
+
+
 @mcp.tool(annotations=WRITE_TOOL)
-def delete_file(path: str, recursive: bool = False) -> str:
+def delete_file(path: str, recursive: bool = False, confirm_path: str | None = None) -> str:
     """Delete a file or directory from Oceanum storage.
 
     Destructive and not reversible: confirm the exact path with the user
@@ -92,7 +119,10 @@ def delete_file(path: str, recursive: bool = False) -> str:
 
     Args:
         path: Path to delete.
-        recursive: For directories, delete contents recursively.
+        recursive: For a directory, delete the files in it too. Needs
+            confirm_path, and is refused if the directory has subdirectories.
+        confirm_path: Required with recursive: the same value as path, once the
+            user has confirmed it.
 
     Returns:
         Confirmation message.
@@ -100,6 +130,8 @@ def delete_file(path: str, recursive: bool = False) -> str:
     audit("delete", path, "requested", recursive=recursive)
     fs = get_storage_filesystem()
     try:
+        if recursive:
+            _check_recursive_delete(fs, path, confirm_path)
         fs.rm(path, recursive=recursive)
     except Exception as exc:
         audit("delete", path, "failed", recursive=recursive, error=type(exc).__name__)

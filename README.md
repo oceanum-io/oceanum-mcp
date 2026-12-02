@@ -31,7 +31,7 @@ oceanum-mcp storage-write --transport http           # hosted at /storage-write
 Risks of enabling it:
 
 - Any agent connected to `storage-write` can **overwrite or delete files** in
-  your Oceanum storage, including recursive deletes of directories, with your
+  your Oceanum storage, including a directory and the files in it, with your
   own permissions. Deletes are not reversible.
 - An agent can be steered by content it reads (a file, a datasource
   description, a web page) into calling these tools. Only connect it to
@@ -46,6 +46,8 @@ What the server does to limit that:
 - Every write or delete is logged on the `oceanum_mcp.audit` logger with the
   caller's verified identity, the path and the MCP request ID, before and
   after the operation.
+- `delete_file(recursive=True)` is refused unless `confirm_path` equals `path`,
+  and when the directory has subdirectories.
 - `OCEANUM_MCP_READ_ONLY=1` disables the write tools on this server too.
 
 **Upgrading from 0.6 and earlier:** `write_file` and `delete_file` used to be
@@ -782,10 +784,11 @@ overwriting it if it exists. Audit-logged.
 `storage-write` only. Destructive and not reversible. Delete a file or
 directory from storage. Audit-logged.
 
-| Parameter   | Type   | Description                           |
-| ----------- | ------ | ------------------------------------- |
-| `path`      | string | Path to delete                        |
-| `recursive` | bool   | Delete directory contents recursively |
+| Parameter      | Type   | Description                                                                                                   |
+| -------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
+| `path`         | string | Path to delete                                                                                                |
+| `recursive`    | bool   | Also delete the files in a directory. Needs `confirm_path`; refused if the directory has subdirectories       |
+| `confirm_path` | string | Required with `recursive`: must equal `path`                                                                  |
 
 ### `file_info`
 

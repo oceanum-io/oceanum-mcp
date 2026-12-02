@@ -14,6 +14,7 @@ import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from oceanum_mcp.cli import SERVER_REGISTRY
 from oceanum_mcp.servers.combined import server as combined_server
@@ -158,6 +159,15 @@ class TestAuditLog:
         assert [r["outcome"] for r in records] == ["requested", "failed"]
         assert records[-1]["error"] == "FileNotFoundError"
         assert all(r["action"] == "delete" for r in records)
+
+    def test_refused_recursive_delete_is_logged(self, caplog):
+        caplog.set_level(logging.INFO, logger="oceanum_mcp.audit")
+        with patch.object(write_server, "get_storage_filesystem", return_value=MagicMock()):
+            with pytest.raises(ToolError):
+                write_server.delete_file("/proj/dir", recursive=True)
+        records = [r.audit for r in caplog.records if hasattr(r, "audit")]
+        assert [r["outcome"] for r in records] == ["requested", "failed"]
+        assert records[-1]["error"] == "ToolError"
 
     def test_caller_is_the_verified_subject_on_network_requests(self):
         from oceanum_mcp.common import audit as audit_mod
