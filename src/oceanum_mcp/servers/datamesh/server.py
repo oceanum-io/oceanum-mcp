@@ -1926,6 +1926,172 @@ def _matches_text(ds: Any, terms: list[list[str]]) -> bool:
     )
 
 
+def _matches_strongly(ds: Any, terms: list[list[str]]) -> bool:
+    """Whether ds's id, name, tags or variable names alone (not its
+    description or labels) have every word of one of the alternatives in
+    terms, as _matches_text matches words. A description mentions much a
+    dataset does not hold (a wave model's GEBCO bathymetry), so it does not
+    count. A tag counts only when the alternative holds all its words: a
+    wave model's "wind-wave-significant-height" tag does not make it a
+    "wind" dataset, but "north_sea" counts for "north sea waves"."""
+    data_vars = getattr(ds.dataschema, "data_vars", None)
+    fields = [ds.id, ds.name]
+    if isinstance(data_vars, dict):
+        fields += list(data_vars)
+    forms = {
+        form for f in fields if f for w in _words(str(f)) for form in _word_forms(w)
+    }
+    tag_words = [_words(str(t)) for t in ds.tags or [] if t]
+    for group in terms:
+        wanted = {form for w in group for form in _word_forms(w)}
+        found = forms | {
+            form
+            for words in tag_words
+            if all(set(_word_forms(w)) & wanted for w in words)
+            for w in words
+            for form in _word_forms(w)
+        }
+        if all(any(form in found for form in _word_forms(w)) for w in group):
+            return True
+    return False
+
+
+# With both search text and a bbox, search_catalog ranks this many of the
+# catalog's closest results (or limit, if more) to find regional datasets the
+# catalog's text-only ranking left out of the first limit.
+RERANK_CANDIDATES = 60
+# At most this many datasets are moved up into the first limit.
+_RERANK_MAX_PROMOTED = 3
+# Bounds spanning at least this many degrees of longitude are global.
+_GLOBAL_LON_SPAN = 350.0
+# A regional dataset covers the bbox when its bounds hold this share of it.
+_REGIONAL_COVER_FRACTION = 0.8
+# A point or line bbox is widened to this many degrees.
+_MIN_BBOX_DEGREES = 0.01
+
+_Box = tuple[float, float, float, float]
+
+
+def _bbox_box(bbox: list[float]) -> _Box | None:
+    """bbox as (west, south, east, north) with west in [-180, 180) and
+    0 < east - west <= 360; a bbox crossing the antimeridian (east < west)
+    is one box. A point or line is widened to _MIN_BBOX_DEGREES. None when
+    bbox is not four finite numbers or its south is above its north."""
+    try:
+        west, south, east, north = (float(v) for v in bbox)
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in (west, south, east, north)):
+        return None
+    if north < south:
+        return None
+    width = east - west if east >= west else east - west + 360.0
+    width = min(width, 360.0)
+    if width < _MIN_BBOX_DEGREES:
+        west -= (_MIN_BBOX_DEGREES - width) / 2
+        width = _MIN_BBOX_DEGREES
+    if north - south < _MIN_BBOX_DEGREES:
+        middle = (north + south) / 2
+        south = middle - _MIN_BBOX_DEGREES / 2
+        north = middle + _MIN_BBOX_DEGREES / 2
+    west = (west + 180.0) % 360.0 - 180.0
+    return west, south, west + width, north
+
+
+def _ds_box(ds: Any) -> _Box | None:
+    """ds's bounds as (west, south, east, north), or None if it has none or
+    they enclose no area (a point or a line, non-finite values)."""
+    try:
+        west, south, east, north = (float(v) for v in ds.bounds)
+    except Exception:  # noqa: BLE001 - any failure means "no usable bounds"
+        return None
+    if not all(math.isfinite(v) for v in (west, south, east, north)):
+        return None
+    if east <= west or north <= south:
+        return None
+    return west, south, east, north
+
+
+def _bbox_cover(box: _Box, bounds: _Box) -> float:
+    """The share of box's area (in degrees squared) inside bounds, with either
+    in -180..180 or 0..360 longitudes: the longitude overlap is summed over
+    bounds shifted by multiples of 360, so bounds such as 0..359.75 cover a
+    box straddling 0, and clamped to box's width."""
+    west, south, east, north = box
+    b_west, b_south, b_east, b_north = bounds
+    lon = sum(
+        max(0.0, min(east, b_east + shift) - max(west, b_west + shift))
+        for shift in (-720.0, -360.0, 0.0, 360.0, 720.0)
+    )
+    lon = min(lon, east - west)
+    lat = max(0.0, min(north, b_north) - max(south, b_south))
+    return lon * lat / ((east - west) * (north - south))
+
+
+def _rerank_regional(
+    datasources: list[Any], terms: list[list[str]], bbox: list[float], limit: int
+) -> tuple[list[Any], int]:
+    """The first limit of datasources, the catalog's ranking, with up to
+    _RERANK_MAX_PROMOTED regional datasets from beyond the first limit moved
+    in, and how many moved.
+
+    A dataset moves up when it is a strong text match (_matches_strongly) and
+    regional-covering: non-global bounds holding _REGIONAL_COVER_FRACTION of
+    the bbox. The catalog ranks by text alone, so a regional model of the
+    bbox can rank below global ones and miss the page. Each moved dataset
+    takes the place of the lowest-ranked hit that is neither a strong match
+    nor regional-covering, global hits first. The catalog's first hit is
+    never displaced, nor is a strong match, with one exception: when no
+    such slot exists and no hit is both a strong match and
+    regional-covering, the first candidate takes the place of the
+    lowest-ranked strong global hit other than the page's first global hit,
+    so the page offers one regional dataset. Otherwise, with no slot,
+    nothing moves. Moved datasets keep their relative order.
+    """
+    box = _bbox_box(bbox)
+    page = datasources[:limit]
+    if box is None or len(datasources) <= limit:
+        return page, 0
+
+    def regional_cover(ds: Any) -> bool:
+        bounds = _ds_box(ds)
+        return (
+            bounds is not None
+            and bounds[2] - bounds[0] < _GLOBAL_LON_SPAN
+            and _bbox_cover(box, bounds) >= _REGIONAL_COVER_FRACTION
+        )
+
+    promoted = [
+        ds
+        for ds in datasources[limit:]
+        if _matches_strongly(ds, terms) and regional_cover(ds)
+    ][:_RERANK_MAX_PROMOTED]
+    if not promoted:
+        return page, 0
+
+    def is_global(ds: Any) -> bool:
+        bounds = _ds_box(ds)
+        return bounds is not None and bounds[2] - bounds[0] >= _GLOBAL_LON_SPAN
+
+    strong = [_matches_strongly(ds, terms) for ds in page]
+    regional = [regional_cover(ds) for ds in page]
+    # A hit already covering the bbox regionally stays. Global hits go
+    # first, then the rest; lowest-ranked first within each.
+    slots = sorted(
+        (i for i in range(1, len(page)) if not strong[i] and not regional[i]),
+        key=lambda i: (not is_global(page[i]), -i),
+    )[: len(promoted)]
+    if not slots and not any(s and r for s, r in zip(strong, regional, strict=True)):
+        # No slot and no strong regional hit: the first candidate replaces
+        # the lowest-ranked strong global hit, except the page's first global
+        # hit, so the page offers one regional dataset.
+        globals_ = [i for i in range(len(page)) if is_global(page[i])]
+        slots = [i for i in globals_[1:] if strong[i]][-1:]
+    for slot, ds in zip(sorted(slots), promoted, strict=False):
+        page[slot] = ds
+    return page, len(slots)
+
+
 def search_catalog(
     search: str | None = None,
     time_start: str | None = None,
@@ -1956,7 +2122,11 @@ def search_catalog(
         with search text "text_matches" counts the results whose id, name,
         description, tags or variable names contain the search words, and
         results that do not are marked "text_match": false. If none does,
-        every result is listed by id and name only, with a note.
+        every result is listed by id and name only, with a note. With
+        both search and bbox, up to 3 regional (non-global) datasets that
+        cover most of the bbox and carry the search words in their id, name,
+        tags or variable names are moved up from deeper in the catalog's
+        ranking, replacing weaker matches; "reranked" counts them.
     """
     if limit < 1:
         raise ToolError("limit must be at least 1.")
@@ -1974,19 +2144,25 @@ def search_catalog(
     if bbox:
         geofilter = GeoFilter(type="bbox", geom=bbox)
 
+    terms = _search_terms(search) if search else []
+    # With a bbox, rank deeper: the catalog ranks by text alone, so a
+    # regional dataset of the bbox can fall below the first limit.
+    rerank = bool(geofilter and terms)
     catalog = conn.get_catalog(
         search=search,
         timefilter=timefilter,
         geofilter=geofilter,
-        limit=limit,
+        limit=max(limit, RERANK_CANDIDATES) if rerank else limit,
     )
 
     datasources = [ds for ds in catalog if ds is not None]
+    reranked = 0
+    if rerank:
+        datasources, reranked = _rerank_regional(datasources, terms, bbox, limit)
     # The catalog ranks by fuzzy similarity and returns results however
     # poorly they match (OCE-359): count the ones that contain the text. The
     # count is only a signal; no result is dropped for failing it, but with
     # no text match at all the page shrinks to its first few results.
-    terms = _search_terms(search) if search else []
     hits: list[bool] = []
     if terms:
         hits = [_matches_text(ds, terms) for ds in datasources]
@@ -2008,6 +2184,12 @@ def search_catalog(
     out: dict[str, Any] = {"count": shown}
     if text_matches is not None:
         out["text_matches"] = text_matches
+    if reranked:
+        out["reranked"] = reranked
+    # Reranked, the page is no longer just the catalog's closest results.
+    page_desc = (
+        f"{fetched} results" if reranked else f"catalog's {fetched} closest results"
+    )
     # Ahead of the results, so it is read before them.
     if text_matches == 0 and results:
         out["text_note"] = (
@@ -2021,7 +2203,7 @@ def search_catalog(
         )
     elif text_matches and text_matches < fetched:
         out["text_note"] = (
-            f"{text_matches} of the catalog's {fetched} closest results contain "
+            f"{text_matches} of the {page_desc} contain "
             "all the search words literally; those marked text_match: false "
             "may still match on word stems or other fields, or be unrelated."
         )
