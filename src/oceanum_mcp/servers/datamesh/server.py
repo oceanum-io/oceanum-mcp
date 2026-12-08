@@ -2126,7 +2126,7 @@ def search_catalog(
         both search and bbox, up to 3 regional (non-global) datasets that
         cover most of the bbox and carry the search words in their id, name,
         tags or variable names are moved up from deeper in the catalog's
-        ranking, replacing weaker matches; "reranked" counts them.
+        ranking, replacing weaker matches; "reranked" counts those shown.
     """
     if limit < 1:
         raise ToolError("limit must be at least 1.")
@@ -2147,7 +2147,7 @@ def search_catalog(
     terms = _search_terms(search) if search else []
     # With a bbox, rank deeper: the catalog ranks by text alone, so a
     # regional dataset of the bbox can fall below the first limit.
-    rerank = bool(geofilter and terms)
+    rerank = bool(geofilter and terms and _bbox_box(bbox) is not None)
     catalog = conn.get_catalog(
         search=search,
         timefilter=timefilter,
@@ -2157,8 +2157,11 @@ def search_catalog(
 
     datasources = [ds for ds in catalog if ds is not None]
     reranked = 0
+    moved: set[int] = set()
     if rerank:
+        closest = {id(ds) for ds in datasources[:limit]}
         datasources, reranked = _rerank_regional(datasources, terms, bbox, limit)
+        moved = {n for n, ds in enumerate(datasources) if id(ds) not in closest}
     # The catalog ranks by fuzzy similarity and returns results however
     # poorly they match (OCE-359): count the ones that contain the text. The
     # count is only a signal; no result is dropped for failing it, but with
@@ -2184,8 +2187,11 @@ def search_catalog(
     out: dict[str, Any] = {"count": shown}
     if text_matches is not None:
         out["text_matches"] = text_matches
-    if reranked:
-        out["reranked"] = reranked
+    # Moved datasets fill the page's lowest slots, which the budget cuts
+    # first: count only the ones shown.
+    moved_shown = len(moved & set(range(shown)))
+    if moved_shown:
+        out["reranked"] = moved_shown
     # Reranked, the page is no longer just the catalog's closest results.
     page_desc = (
         f"{fetched} results" if reranked else f"catalog's {fetched} closest results"

@@ -328,3 +328,21 @@ class TestSearchCatalogRerank:
         assert out["text_note"].startswith(
             "1 of the catalog's 3 closest results contain"
         )
+
+    def test_unusable_bbox_keeps_limit(self, mock_conn):
+        _search(mock_conn, [], search="wave", bbox=[0, 10, 5, 5], limit=5)
+        assert mock_conn.get_catalog.call_args.kwargs["limit"] == 5
+
+    def test_reranked_counts_only_shown(self, mock_conn, monkeypatch):
+        catalog = [
+            _ds("wave_glob_1"),
+            _ds("other_glob_2"),
+            _ds("other_glob_3"),
+            _ds("wave_weuro_4", WEURO),
+        ]
+        # The budget admits two results: the moved one, in slot 3, is cut.
+        monkeypatch.setattr(server, "_within_budget", lambda results, budget: 2)
+        out = _search(mock_conn, catalog, search="wave", bbox=NORTH_SEA, limit=3)
+        assert [r["id"] for r in out["results"]] == ["wave_glob_1", "other_glob_2"]
+        assert out["omitted"] == 1
+        assert "reranked" not in out
