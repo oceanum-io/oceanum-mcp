@@ -1202,6 +1202,30 @@ def _with_semantics(tool: Callable[..., str]) -> Callable[..., str]:
     return wrapper
 
 
+def _over_quota_fields() -> dict[str, Any]:
+    """usage.over_quota_fields with the caller's usage, looked up under
+    _run_bounded like the other error-path lookups. The credential is
+    resolved here: the request context does not reach _run_bounded's thread.
+    A failed, timed-out or skipped lookup gives the result without numbers.
+    """
+    try:
+        credential = resolve_credential()
+    except ValueError:
+        credential = None
+    found = (
+        _run_bounded(partial(usage.fetch_usage, credential), "egress usage")
+        if credential
+        else None
+    )
+    return usage.over_quota_fields(found)
+
+
+def _over_quota_json(query: Query) -> str:
+    """The over-quota result for an export that the gateway refused after
+    staging (e.g. while reading the data)."""
+    return to_json({**_over_quota_fields(), "query": _query_echo(query)})
+
+
 def _error_json(
     conn: Connector,
     datasource_id: str,
@@ -1228,7 +1252,7 @@ def _error_json(
     message = str(exc)
     fields = None
     if usage.is_over_quota_error(message):
-        fields = usage.over_quota_fields()
+        fields = _over_quota_fields()
     elif from_metadata:
         fields = _run_bounded(
             partial(_metadata_error_fields, conn, datasource_id, message),
@@ -3169,6 +3193,8 @@ def export_query(
             with _captured_warnings(warnings):
                 data = data.to_dataframe().reset_index()
         except (*_DATAMESH_ERRORS, OSError) as exc:
+            if usage.is_over_quota_error(str(exc)):
+                return _over_quota_json(query)
             return to_json({"error": str(exc), "query": _query_echo(query)})
 
     # Cancelled while staging or downloading (OCE-323): write nothing.
@@ -3196,6 +3222,8 @@ def export_query(
         _raise_if_cancelled()
         os.replace(tmp, dest)
     except (*_DATAMESH_ERRORS, OSError) as exc:
+        if usage.is_over_quota_error(str(exc)):
+            return _over_quota_json(query)
         return to_json(
             {
                 "error": f"Export failed while writing {dest}: {exc}",

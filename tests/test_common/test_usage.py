@@ -74,11 +74,40 @@ class TestIsOverQuotaError:
 
 class TestResetTime:
     def test_first_of_next_month(self) -> None:
-        assert usage.reset_time(NOW) == datetime(2027, 1, 1, tzinfo=timezone.utc)
+        reset = usage.reset_time(now=NOW)
+        assert reset == datetime(2027, 1, 1, tzinfo=timezone.utc)
 
     def test_mid_year(self) -> None:
         moment = datetime(2026, 2, 28, 23, 59, tzinfo=timezone.utc)
-        assert usage.reset_time(moment) == datetime(2026, 3, 1, tzinfo=timezone.utc)
+        reset = usage.reset_time(now=moment)
+        assert reset == datetime(2026, 3, 1, tzinfo=timezone.utc)
+
+    def test_from_billing_period_start(self) -> None:
+        # The service's period start decides, not this server's clock: with a
+        # clock still in November and the service already in December's
+        # period, the reset is 1 January, not 1 December.
+        slow_clock = datetime(2026, 11, 30, 23, 59, 30, tzinfo=timezone.utc)
+        assert usage.reset_time("2026-12-01T00:00:00Z", now=slow_clock) == datetime(
+            2027, 1, 1, tzinfo=timezone.utc
+        )
+        assert usage.reset_time(now=slow_clock) == datetime(
+            2026, 12, 1, tzinfo=timezone.utc
+        )
+
+    def test_mid_month_period_start(self) -> None:
+        start = "2026-12-05T12:00:00+00:00"
+        assert usage.reset_time(start, now=NOW) == datetime(
+            2027, 1, 1, tzinfo=timezone.utc
+        )
+
+    @pytest.mark.parametrize(
+        "start",
+        [None, "", "not a date", "2026-10-01T00:00:00Z"],  # last one has ended
+    )
+    def test_falls_back_to_calendar_month(self, start) -> None:
+        assert usage.reset_time(start, now=NOW) == datetime(
+            2027, 1, 1, tzinfo=timezone.utc
+        )
 
 
 class TestFetchUsage:
@@ -165,14 +194,21 @@ class TestFetchUsage:
         assert TOKEN not in str(caught.value)
 
 
-class TestOverQuotaFields:
-    @pytest.fixture(autouse=True)
-    def _stdio_token(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DATAMESH_TOKEN", TOKEN)
+def _usage(**overrides: Any) -> usage.Usage:
+    fields: dict[str, Any] = {
+        "organisation": "_user_auth0|abc",
+        "used_gb": 10.4,
+        "quota_gb": 10.0,
+        "over_quota": True,
+        "billing_period_start": "2026-12-01T00:00:00Z",
+        "last_updated": "2026-12-11T09:20:00Z",
+    }
+    return usage.Usage(**{**fields, **overrides})
 
-    def test_with_usage(self, service) -> None:
-        service(body=FREE_OVER)
-        fields = usage.over_quota_fields(NOW)
+
+class TestOverQuotaFields:
+    def test_with_usage(self) -> None:
+        fields = usage.over_quota_fields(_usage(), NOW)
         assert list(fields)[0] == "error"
         assert "10.4 GB of 10 GB used" in fields["error"]
         assert "resets on 2027-01-01 at 00:00 UTC" in fields["error"]
@@ -184,10 +220,9 @@ class TestOverQuotaFields:
         assert fields["upgrade_url"] == DEFAULT_UPGRADE_URL
         assert "Do not retry" in fields["next_step"]
 
-    def test_upgrade_url_from_environment(self, service, monkeypatch) -> None:
+    def test_upgrade_url_from_environment(self, monkeypatch) -> None:
         monkeypatch.setenv("OCEANUM_MCP_UPGRADE_URL", "https://oceanum.io/upgrade")
-        service(body=FREE_OVER)
-        fields = usage.over_quota_fields(NOW)
+        fields = usage.over_quota_fields(_usage(), NOW)
         assert fields["upgrade_url"] == "https://oceanum.io/upgrade"
         assert "https://oceanum.io/upgrade" in fields["error"]
 
@@ -200,55 +235,45 @@ class TestOverQuotaFields:
         assert fields["resets_at"] == "2027-01-01T00:00:00Z"
         assert fields["upgrade_url"] == DEFAULT_UPGRADE_URL
 
-    @pytest.mark.parametrize("status", [403, 404, 500])
-    def test_lookup_fails(self, service, status) -> None:
-        service(status=status, body={"detail": "x"})
-        self._assert_no_numbers(usage.over_quota_fields(NOW))
+    def test_lookup_failed(self) -> None:
+        self._assert_no_numbers(usage.over_quota_fields(None, NOW))
 
-    def test_lookup_unreachable(self, service) -> None:
-        def refuse(request: httpx2.Request) -> httpx2.Response:
-            raise httpx2.ConnectError("refused", request=request)
-
-        service(handler=refuse)
-        self._assert_no_numbers(usage.over_quota_fields(NOW))
-
-    def test_lookup_raises_unexpectedly(self, service) -> None:
-        def broken(request: httpx2.Request) -> httpx2.Response:
-            raise RuntimeError("bug")
-
-        service(handler=broken)
-        self._assert_no_numbers(usage.over_quota_fields(NOW))
-
-    def test_no_credential(self, service, monkeypatch) -> None:
-        monkeypatch.delenv("DATAMESH_TOKEN")
-        monkeypatch.delenv("DATAMESH_TOKEN_FILE", raising=False)
-        monkeypatch.delenv("DATAMESH_TOKEN_KEYRING", raising=False)
-        fake = service(body=FREE_UNDER)
-        self._assert_no_numbers(usage.over_quota_fields(NOW))
-        assert fake.requests == []
-
-    def test_lagging_numbers_not_shown(self, service) -> None:
+    def test_lagging_numbers_not_shown(self) -> None:
         # The gateway refused, but the measured usage is still under quota:
         # numbers that contradict the refusal are left out.
+        lagging = _usage(used_gb=2.5, over_quota=False)
+        self._assert_no_numbers(usage.over_quota_fields(lagging, NOW))
+
+    def test_unlimited_not_shown(self) -> None:
+        unlimited = _usage(quota_gb=None, over_quota=False)
+        self._assert_no_numbers(usage.over_quota_fields(unlimited, NOW))
+
+
+class TestUnlimitedNeverOverQuota:
+    @pytest.mark.parametrize("quota", [0, None])
+    def test_service_flag_ignored(self, service, quota) -> None:
+        service(body={**FREE_OVER, "quota_gb": quota, "is_over_quota": True})
+        found = usage.fetch_usage(TOKEN)
+        assert found.quota_gb is None
+        assert found.over_quota is False
+        fields = usage.usage_fields(found, NOW)
+        assert fields["over_quota"] is False
+        assert fields["egress_quota_gb"] is None
+        assert fields["egress_remaining_gb"] is None
+
+
+class TestUnexpectedErrors:
+    def test_invalid_service_url(self, service, monkeypatch) -> None:
+        monkeypatch.setattr(usage, "datamesh_service", lambda: "https://bad\x00host")
         service(body=FREE_UNDER)
-        self._assert_no_numbers(usage.over_quota_fields(NOW))
+        with pytest.raises(usage.UsageError, match="lookup failed"):
+            usage.fetch_usage(TOKEN)
 
-    def test_unlimited_not_shown(self, service) -> None:
-        service(body={**FREE_OVER, "quota_gb": 0})
-        self._assert_no_numbers(usage.over_quota_fields(NOW))
+    def test_unexpected_exception_type_only(self, service) -> None:
+        def broken(request: httpx2.Request) -> httpx2.Response:
+            raise RuntimeError(f"bug with {TOKEN}")
 
-    def test_hosted_jwt_credential_used(self, service, monkeypatch) -> None:
-        monkeypatch.delenv("DATAMESH_TOKEN")
-        fake = service(body=FREE_OVER)
-        with hosted(JWT_CREDENTIAL):
-            fields = usage.over_quota_fields(NOW)
-        assert fields["egress_used_gb"] == 10.4
-        assert fake.requests[0].headers["Authorization"] == JWT_CREDENTIAL
-
-    def test_hosted_token_credential_used(self, service, monkeypatch) -> None:
-        monkeypatch.delenv("DATAMESH_TOKEN")
-        fake = service(body=FREE_OVER)
-        with hosted("hosted-token"):
-            fields = usage.over_quota_fields(NOW)
-        assert fields["egress_used_gb"] == 10.4
-        assert fake.requests[0].headers["X-DATAMESH-TOKEN"] == "hosted-token"
+        service(handler=broken)
+        with pytest.raises(usage.UsageError) as caught:
+            usage.fetch_usage(TOKEN)
+        assert str(caught.value) == "The egress usage lookup failed (RuntimeError)."

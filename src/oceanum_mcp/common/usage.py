@@ -13,16 +13,16 @@ already receives that credential, and redirects are not followed.
 The gateway refuses an over-quota organisation with a 403 whose detail is
 "User is over egress quota"; the oceanum client raises it with that text in
 the message. over_quota_fields turns it into a tool result an agent can relay:
-usage, limit, reset date and upgrade link, or, if the usage lookup fails,
-the same without numbers.
+usage, limit, reset date and upgrade link, or, if the usage lookup failed,
+the same without numbers. The caller resolves the credential and bounds the
+lookup (the Datamesh server's _over_quota_fields).
 
 The billing period is the calendar month in UTC, so the quota resets at
-00:00 UTC on the first of next month.
+00:00 UTC on the first of the month after billing_period_start.
 """
 
 from __future__ import annotations
 
-import logging
 import re
 import threading
 from dataclasses import dataclass
@@ -31,11 +31,8 @@ from typing import Any
 
 import httpx2
 
-from oceanum_mcp.common.client import resolve_credential
 from oceanum_mcp.common.config import datamesh_service, upgrade_url
 from oceanum_mcp.common.notices import auth_headers
-
-logger = logging.getLogger(__name__)
 
 USAGE_PATH = "/egress/me"
 TIMEOUT = httpx2.Timeout(connect=2.0, read=5.0, write=2.0, pool=2.0)
@@ -97,13 +94,35 @@ def is_over_quota_error(message: str) -> bool:
     return bool(_OVER_QUOTA_RE.search(message))
 
 
-def reset_time(now: datetime | None = None) -> datetime:
-    """When the current billing period ends: 00:00 UTC on the first of next
-    month."""
-    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    if now.month == 12:
-        return datetime(now.year + 1, 1, 1, tzinfo=timezone.utc)
-    return datetime(now.year, now.month + 1, 1, tzinfo=timezone.utc)
+def _next_month(moment: datetime) -> datetime:
+    """00:00 UTC on the first of the month after moment's (UTC) month."""
+    moment = moment.astimezone(timezone.utc)
+    if moment.month == 12:
+        return datetime(moment.year + 1, 1, 1, tzinfo=timezone.utc)
+    return datetime(moment.year, moment.month + 1, 1, tzinfo=timezone.utc)
+
+
+def _parse_time(value: str) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def reset_time(
+    billing_period_start: str | None = None, now: datetime | None = None
+) -> datetime:
+    """When the current billing period ends: the first of the month after
+    billing_period_start, when the service gave one that has not already
+    ended; otherwise 00:00 UTC on the first of next month."""
+    now = now or datetime.now(timezone.utc)
+    start = _parse_time(billing_period_start) if billing_period_start else None
+    if start is not None:
+        reset = _next_month(start)
+        if reset > now:
+            return reset
+    return _next_month(now)
 
 
 def _iso(moment: datetime) -> str:
@@ -129,6 +148,11 @@ def fetch_usage(credential: str) -> Usage:
         raise UsageError(
             f"The egress usage service could not be reached ({type(exc).__name__})."
         ) from None
+    except Exception as exc:  # noqa: BLE001 - e.g. InvalidURL from DATAMESH_SERVICE
+        # Type name only: the message could quote the request or credential.
+        raise UsageError(
+            f"The egress usage lookup failed ({type(exc).__name__})."
+        ) from None
     if resp.status_code in (401, 403):
         raise UsageError("The egress usage service did not accept the credential.")
     if resp.status_code == 404:
@@ -146,8 +170,10 @@ def fetch_usage(credential: str) -> Usage:
     # 0 (or no quota) means unlimited.
     quota = None if quota_raw is None else _number(quota_raw, "quota_gb") or None
     over = data.get("is_over_quota")
-    if not isinstance(over, bool):
-        over = quota is not None and used >= quota
+    if quota is None:
+        over = False  # an unlimited quota is never used up
+    elif not isinstance(over, bool):
+        over = used >= quota
     org = data.get("orgname")
     start = data.get("billing_period_start")
     updated = data.get("last_updated")
@@ -178,7 +204,7 @@ def usage_fields(usage: Usage, now: datetime | None = None) -> dict[str, Any]:
         ),
         "over_quota": usage.over_quota,
         "billing_period_start": usage.billing_period_start,
-        "resets_at": _iso(reset_time(now)),
+        "resets_at": _iso(reset_time(usage.billing_period_start, now)),
         "last_updated": usage.last_updated,
     }
     if usage.quota_gb is None:
@@ -188,28 +214,21 @@ def usage_fields(usage: Usage, now: datetime | None = None) -> dict[str, Any]:
     return out
 
 
-def over_quota_fields(now: datetime | None = None) -> dict[str, Any]:
-    """The tool result for the gateway's over-quota refusal.
+def over_quota_fields(
+    usage: Usage | None, now: datetime | None = None
+) -> dict[str, Any]:
+    """The tool result for the gateway's over-quota refusal, given the
+    caller's usage (None if the lookup failed).
 
-    States usage and limit when the usage lookup confirms the quota is used
-    up; if the lookup fails, or its (possibly lagging) numbers do not show it
-    used up, the result still says the quota is used up, without numbers.
-    Never raises.
+    States usage and limit when usage confirms the quota is used up; with no
+    usage, or (possibly lagging) numbers that do not show it used up, the
+    result still says the quota is used up, without numbers.
     """
-    reset = reset_time(now)
-    usage = None
-    try:
-        usage = fetch_usage(resolve_credential())
-    except Exception as exc:  # noqa: BLE001 - the refusal must still be reported
-        logger.warning("Egress usage lookup for an over-quota refusal failed: %s", exc)
+    reset = reset_time(usage.billing_period_start if usage else None, now)
     link = upgrade_url()
     numbers: dict[str, float] = {}
     amount = ""
-    if (
-        usage is not None
-        and usage.quota_gb is not None
-        and (usage.over_quota or usage.used_gb >= usage.quota_gb)
-    ):
+    if usage is not None and usage.quota_gb is not None and usage.over_quota:
         amount = f" ({_gb(usage.used_gb)} GB of {_gb(usage.quota_gb)} GB used)"
         numbers = {
             "egress_used_gb": round(usage.used_gb, 3),
