@@ -219,6 +219,7 @@ retry with a supported version; GitHub Copilot did so and connected.
 | `OCEANUM_DOMAIN`              | No       | Override the base domain for all services (default: `oceanum.io`)               |
 | `OCEANUM_ADMIN_SERVICE`       | No       | Admin service URL, which serves datasource notices; must be an `https://` origin (or `http://localhost`/`127.0.0.1`) with no user info, path, query or fragment, else notices are off. Unset, it is `https://admin.oceanum.io` or `https://admin.oceanum.tech` for those Datamesh services, and there are no notices with any other Datamesh service |
 | `OCEANUM_MCP_DISABLE_NOTICES` | No       | `1`/`true`/`yes`/`on` to stop `get_datasource_info` looking up datasource notices (`get_datasource_notices` still works) |
+| `OCEANUM_MCP_UPGRADE_URL`     | No       | Link an over-quota tool result gives the user to raise their egress quota (default: `https://oceanum.io/contact/`) |
 | `OCEANUM_MCP_READ_ONLY`       | No       | `1`/`true`/`yes`/`on` to disable write tools (`update_metadata`, storage `write_file`/`delete_file`); any value other than these or `0`/`false`/`no`/`off` stops the server at startup |
 | `OCEANUM_MCP_MAX_INLINE_BYTES`| No       | Max staged result size returned inline by `query_data` (default 50,000,000)     |
 | `OCEANUM_MCP_MAX_INLINE_ROWS` | No       | Max rows/records previewed inline before truncation (default 100)               |
@@ -579,6 +580,32 @@ who publish them; `OCEANUM_MCP_DISABLE_NOTICES=1` keeps them out of
 | Parameter       | Type   | Description   |
 | --------------- | ------ | ------------- |
 | `datasource_id` | string | Datasource ID |
+
+### `get_usage`
+
+Get your organisation's Datamesh egress (data downloaded) for the current
+month. Returns `{"organisation", "egress_used_gb", "egress_quota_gb",
+"egress_remaining_gb", "over_quota", "billing_period_start", "resets_at",
+"last_updated"}`, plus `upgrade_url` when the quota is limited;
+`egress_quota_gb` and `egress_remaining_gb` are `null` when egress is
+unlimited. The billing period is the calendar month in UTC, so the quota
+resets at 00:00 UTC on the first of the month. Usage comes from
+`GET {DATAMESH_SERVICE}/egress/me`, the service the gateway checks before
+serving data, called with the same credential as the other tools (a
+Datamesh token as `X-DATAMESH-TOKEN`, or in hosted mode an Auth0 JWT as
+`Authorization: Bearer`); it is measured periodically, so it can lag recent
+downloads. A failed lookup returns JSON with an `error`. No parameters.
+
+**Over quota.** When the organisation's egress quota is used up, the gateway
+refuses data requests ("User is over egress quota"). The query tools then
+return an `error` worded for the agent to pass on, with `over_quota: true`,
+`egress_used_gb` and `egress_quota_gb`, `resets_at`, `upgrade_url`
+(`OCEANUM_MCP_UPGRADE_URL`) and a `next_step` telling the agent not to
+retry. If the usage lookup fails, or its numbers do not yet show the quota
+used up, the result still says the quota is used up, without the numbers.
+The server adds no limits of its own: the inline result limits
+(`OCEANUM_MCP_MAX_INLINE_BYTES`, `OCEANUM_MCP_MAX_INLINE_ROWS`) are
+unchanged.
 
 ### `stage_query`
 
