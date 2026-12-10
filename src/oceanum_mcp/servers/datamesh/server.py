@@ -1114,10 +1114,7 @@ def _accepting_result_id(tool: Callable[..., str]) -> Callable[..., str]:
         )
     )
     wrapper.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
-    wrapper.__annotations__ = {
-        **getattr(tool, "__annotations__", {}),
-        "result_id": str | None,
-    }
+    wrapper.__annotations__ = {**getattr(tool, "__annotations__", {}), "result_id": str | None}
     doc = wrapper.__doc__ or ""
     wrapper.__doc__ = doc.replace("Args:\n", f"Args:\n    {RESULT_ID_DOC}\n", 1)
     return wrapper
@@ -3348,17 +3345,13 @@ def describe_result(result_id: str) -> str:
     oceanql = _query_echo(query)
     conn = get_datamesh_connector()
     variables: dict[str, Any] = {}
-    record = _run_bounded(
-        partial(conn.get_datasource, handle.datasource_id), handle.datasource_id
-    )
+    record = _run_bounded(partial(conn.get_datasource, handle.datasource_id), handle.datasource_id)
     record_vars = getattr(record, "variables", None)
     if isinstance(record_vars, dict):
         for name in query.variables or list(record_vars):
             attrs = _variable_attrs(record_vars.get(name))
             variables[name] = {
-                k: attrs[k]
-                for k in ("units", "long_name", "standard_name")
-                if attrs.get(k)
+                k: attrs[k] for k in ("units", "long_name", "standard_name") if attrs.get(k)
             }
     return to_json(
         {
@@ -3401,9 +3394,7 @@ def get_verified_examples(datasource_id: str, limit: int = 3) -> str:
     from oceanum_mcp import verified
 
     found = verified.examples_for(datasource_id, min(max(limit, 0), 10))
-    return to_json(
-        {"datasource_id": datasource_id, "count": len(found), "examples": found}
-    )
+    return to_json({"datasource_id": datasource_id, "count": len(found), "examples": found})
 
 
 @mcp.resource("verified://examples/{datasource_id}", mime_type="application/json")
