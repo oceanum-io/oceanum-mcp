@@ -20,12 +20,14 @@ from __future__ import annotations
 
 import functools
 import os
+import posixpath
 import stat
 import threading
 import time
 from collections import OrderedDict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
+from urllib.parse import unquote, urlsplit
 
 from oceanum_mcp.common.config import (
     FLAG_VALUES,
@@ -290,13 +292,145 @@ def _get_client(
     )
 
 
+# First path segments of Datamesh server endpoints no tool may call, whatever
+# scopes the credential holds (oceanum-mcp#62): group and route management
+# and the audit log are never exposed through MCP. Plurals are blocked too.
+BLOCKED_DATAMESH_ENDPOINTS = frozenset(
+    {"group", "groups", "route", "routes", "audit", "audits"}
+)
+
+# The Datamesh server's 403 body for a token lacking a scope:
+# {"detail": ..., "code": "token_scope_missing", "scope": "<name>"}.
+TOKEN_SCOPE_MISSING_CODE = "token_scope_missing"
+
+
+class BlockedEndpointError(RuntimeError):
+    """A request to a Datamesh endpoint the MCP server never calls.
+
+    Raised before the request is sent. Not a requests.RequestException, so the
+    SDK's retried_request does not retry it, and not a Datamesh error, so no
+    tool reports it as an ordinary Datamesh failure: it is a bug in this server.
+    """
+
+
+def _token_scope_missing_message(scope: str | None) -> str:
+    """A missing-scope refusal, worded for an agent to relay to the user."""
+    what = f"the `{scope}` scope" if scope else "a scope this request needs"
+    named = "with it" if scope else "with the scope the tool needs"
+    return (
+        f"Your Datamesh token lacks {what}, so Datamesh refused the request. "
+        f"Tell the user to create a token {named} on the Datamesh dashboard "
+        "tokens page and use that token; retrying with this token will fail "
+        "the same way."
+    )
+
+
+@functools.cache
+def _token_scope_missing_error() -> type[Exception]:
+    """The TokenScopeMissingError class, built on first use: subclassing the
+    SDK's DatameshConnectError at import would import oceanum.datamesh (over
+    a second) wherever this module is imported."""
+    from oceanum.datamesh.exceptions import DatameshConnectError
+
+    class TokenScopeMissingError(DatameshConnectError):
+        """Datamesh refused a request because the token lacks a scope.
+
+        A DatameshConnectError, so the tools' existing Datamesh-error paths
+        report its agent-ready message as the tool result. `scope` is None if
+        the server did not name it.
+        """
+
+        def __init__(self, scope: str | None) -> None:
+            super().__init__(_token_scope_missing_message(scope))
+            self.scope = scope
+
+    TokenScopeMissingError.__module__ = __name__
+    return TokenScopeMissingError
+
+
+def __getattr__(name: str) -> Any:
+    # PEP 562: `from oceanum_mcp.common.client import TokenScopeMissingError`
+    # builds the class lazily (see _token_scope_missing_error).
+    if name == "TokenScopeMissingError":
+        return _token_scope_missing_error()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _first_path_segment(url: str) -> str:
+    """The first segment of url's path, decoded, dot-normalised, lowercased."""
+    path = posixpath.normpath("/" + unquote(urlsplit(url).path))
+    return path.lstrip("/").split("/", 1)[0].lower()
+
+
+def _missing_scope(resp: Any) -> tuple[bool, str | None]:
+    """(True, scope) if resp is the Datamesh missing-scope 403, else
+    (False, None)."""
+    if getattr(resp, "status_code", None) != 403:
+        return False, None
+    try:
+        body = resp.json()
+    except ValueError:
+        return False, None
+    if not isinstance(body, dict) or body.get("code") != TOKEN_SCOPE_MISSING_CODE:
+        return False, None
+    scope = body.get("scope")
+    return True, scope if isinstance(scope, str) and scope.strip() else None
+
+
+class _GuardedHTTPSession:
+    """Wraps a Connector's HTTPSession, the one every Connector request goes
+    through (oceanum-mcp#62).
+
+    A request to a blocked endpoint (BLOCKED_DATAMESH_ENDPOINTS) raises
+    BlockedEndpointError before it is sent. A 403 with code
+    `token_scope_missing` raises TokenScopeMissingError naming the scope;
+    the SDK would otherwise reduce it to its bare detail, or to a raw
+    "Datamesh server error" body.
+    """
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def __getattr__(self, name: str) -> Any:
+        # Read _inner via __dict__: during copy/unpickle it is not set yet,
+        # and self._inner would recurse back into __getattr__.
+        inner = self.__dict__.get("_inner")
+        if inner is None:
+            raise AttributeError(name)
+        return getattr(inner, name)
+
+    def request(self, method: str, url: str, *args: Any, **kwargs: Any) -> Any:
+        segment = _first_path_segment(url)
+        if segment in BLOCKED_DATAMESH_ENDPOINTS:
+            raise BlockedEndpointError(
+                f"Refusing {method} {url}: the MCP server never calls the "
+                f"Datamesh {segment} endpoints."
+            )
+        resp = self._inner.request(method, url, *args, **kwargs)
+        refused, scope = _missing_scope(resp)
+        if refused:
+            raise _token_scope_missing_error()(scope)
+        return resp
+
+
+def guard_datamesh_connector(conn: Connector) -> Connector:
+    """Route conn's requests through _GuardedHTTPSession (once)."""
+    if not isinstance(conn.http_session, _GuardedHTTPSession):
+        conn.http_session = _GuardedHTTPSession(conn.http_session)
+    return conn
+
+
 def get_datamesh_connector() -> Connector:
-    """Return a Datamesh Connector for the current request's credential."""
+    """Return a Datamesh Connector for the current request's credential.
+
+    Its requests are guarded (see _GuardedHTTPSession): blocked endpoints
+    raise before being sent, and missing-scope refusals name the scope.
+    """
 
     def build(credential: str, service: str) -> Connector:
         from oceanum.datamesh import Connector
 
-        return Connector(token=credential, service=service)
+        return guard_datamesh_connector(Connector(token=credential, service=service))
 
     return _get_client(_datamesh_cache, datamesh_service(), build)
 
