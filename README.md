@@ -381,6 +381,39 @@ The hosted image installs this package from the source checkout
 (`pip install .`), not from PyPI, so dependency fixes take effect on the next
 deploy from `main` without a release.
 
+## Token scopes
+
+Datamesh user tokens can be limited to scopes. The tools need these:
+
+| Tool | Scopes |
+| ---- | ------ |
+| `search_catalog` | `datamesh:search` with `search` text, `datamesh:list` without |
+| `get_datasource_info` | `metadata:read` |
+| `get_datasource_notices` | none (served by the Oceanum admin service) |
+| `stage_query`, `query_data` | `data:read`; `metadata:read` for the semantic checks and "did you mean" suggestions (`datamesh:search`) |
+| `export_query` | `data:read` (local file); hosted mode creates a download link, expected to need `data:export` |
+| `load_datasource` | `data:read`, `metadata:read` |
+| `get_verified_examples`, `describe_result` | none (served by this server) |
+| `update_metadata` | `metadata:read`, `metadata:write` |
+| `list_files`, `file_exists`, `read_file`, `file_info` | `storage:read` |
+| `write_file`, `delete_file` (`storage-write` server) | `storage:write` |
+
+The narrowest token for read-only use holds `datamesh:search`,
+`datamesh:list`, `metadata:read` and `data:read`; add `storage:read` for the
+storage tools. A `*` token holds every scope.
+
+When a token lacks a scope, Datamesh refuses the request (HTTP 403, code
+`token_scope_missing`) and the tool result names the scope and tells the
+agent to have the user create a token with it on the dashboard tokens page.
+
+The Datamesh server decides which scope each request needs: this table is
+what the tools' requests are expected to need, not a check this server
+makes. The `data:*` and `storage:*` scopes are not enforced yet: a token
+without them can still read and write data and storage.
+
+Whatever scopes a token holds, no tool calls the Datamesh group, route or
+audit endpoints: the server refuses such a request before sending it.
+
 ## Datamesh Tools
 
 The intended workflow is: `search_catalog` → `get_datasource_info` → `stage_query`
