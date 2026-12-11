@@ -11,6 +11,8 @@ Error conventions:
   datasource that exists but is not shared with the caller says so instead.
   A query variable named by the exact CF standard_name of exactly one of the
   datasource's variables is resolved to it, reported in "resolved_variables".
+  The gateway's over-quota refusal adds "over_quota", usage, reset date and
+  an upgrade link for the agent to relay (common.usage).
 - Results that are too large to return inline return a JSON object with a
   "refused" key, the staged size, and concrete alternatives.
 """
@@ -67,7 +69,7 @@ from oceanum.datamesh.utils import (
 )
 
 from oceanum_mcp import __version__
-from oceanum_mcp.common import formatting, notices, result_handles, semantic
+from oceanum_mcp.common import formatting, notices, result_handles, semantic, usage
 from oceanum_mcp.common.client import get_datamesh_connector, resolve_credential
 from oceanum_mcp.common.config import (
     DEFAULT_MAX_INLINE_ROWS,
@@ -1200,6 +1202,30 @@ def _with_semantics(tool: Callable[..., str]) -> Callable[..., str]:
     return wrapper
 
 
+def _over_quota_fields() -> dict[str, Any]:
+    """usage.over_quota_fields with the caller's usage, looked up under
+    _run_bounded like the other error-path lookups. The credential is
+    resolved here: the request context does not reach _run_bounded's thread.
+    A failed, timed-out or skipped lookup gives the result without numbers.
+    """
+    try:
+        credential = resolve_credential()
+    except ValueError:
+        credential = None
+    found = (
+        _run_bounded(partial(usage.fetch_usage, credential), "egress usage")
+        if credential
+        else None
+    )
+    return usage.over_quota_fields(found)
+
+
+def _over_quota_json(query: Query) -> str:
+    """The over-quota result for an export that the gateway refused after
+    staging (e.g. while reading the data)."""
+    return to_json({**_over_quota_fields(), "query": _query_echo(query)})
+
+
 def _error_json(
     conn: Connector,
     datasource_id: str,
@@ -1219,11 +1245,15 @@ def _error_json(
     otherwise it is a query-engine error. The lookups (at most one
     get_datasource and one bounded catalog search) run only on those error
     paths, each bounded by _run_bounded; if they fail or time out the
-    original error is returned unchanged.
+    original error is returned unchanged. The gateway's over-quota refusal
+    becomes usage.over_quota_fields: usage, limit, reset date and upgrade
+    link for the agent to relay.
     """
     message = str(exc)
     fields = None
-    if from_metadata:
+    if usage.is_over_quota_error(message):
+        fields = _over_quota_fields()
+    elif from_metadata:
         fields = _run_bounded(
             partial(_metadata_error_fields, conn, datasource_id, message),
             datasource_id,
@@ -2175,6 +2205,28 @@ def get_datasource_notices(datasource_id: str) -> str:
             "notices": found,
         }
     )
+
+
+@mcp.tool(annotations=READ_TOOL)
+def get_usage() -> str:
+    """Get your organisation's Datamesh egress (data downloaded) for this
+    month: used, quota and remaining, in GB.
+
+    Use it when the user asks how much of their quota is left, or before a
+    large export. The quota resets at 00:00 UTC on the first of each month.
+
+    Returns JSON {"organisation", "egress_used_gb", "egress_quota_gb",
+    "egress_remaining_gb", "over_quota", "billing_period_start", "resets_at",
+    "last_updated"}, plus "upgrade_url" when the quota is limited.
+    egress_quota_gb and egress_remaining_gb are null when egress is
+    unlimited. Usage is measured periodically (last_updated says when), so it
+    can lag recent downloads. On failure, JSON with an "error".
+    """
+    try:
+        found = usage.fetch_usage(resolve_credential())
+    except (ValueError, usage.UsageError) as exc:  # their messages are for users
+        return to_json({"error": str(exc)})
+    return to_json(usage.usage_fields(found))
 
 
 # ---------------------------------------------------------------------------
@@ -3141,6 +3193,8 @@ def export_query(
             with _captured_warnings(warnings):
                 data = data.to_dataframe().reset_index()
         except (*_DATAMESH_ERRORS, OSError) as exc:
+            if usage.is_over_quota_error(str(exc)):
+                return _over_quota_json(query)
             return to_json({"error": str(exc), "query": _query_echo(query)})
 
     # Cancelled while staging or downloading (OCE-323): write nothing.
@@ -3168,6 +3222,8 @@ def export_query(
         _raise_if_cancelled()
         os.replace(tmp, dest)
     except (*_DATAMESH_ERRORS, OSError) as exc:
+        if usage.is_over_quota_error(str(exc)):
+            return _over_quota_json(query)
         return to_json(
             {
                 "error": f"Export failed while writing {dest}: {exc}",

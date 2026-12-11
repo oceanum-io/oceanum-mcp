@@ -214,6 +214,18 @@ def admin_service() -> str | None:
     return ADMIN_SERVICES.get(parts.hostname or "")
 
 
+# Where an over-quota tool result sends the user to raise their egress quota.
+# A contact form for now; OCEANUM_MCP_UPGRADE_URL replaces it when a plan
+# page exists.
+DEFAULT_UPGRADE_URL = "https://oceanum.io/contact/"
+
+
+def upgrade_url() -> str:
+    """Link an over-quota tool result offers the user, from
+    OCEANUM_MCP_UPGRADE_URL (default DEFAULT_UPGRADE_URL)."""
+    return os.environ.get("OCEANUM_MCP_UPGRADE_URL", "").strip() or DEFAULT_UPGRADE_URL
+
+
 def notices_in_info() -> bool:
     """Whether get_datasource_info looks up the datasource's active notices.
 

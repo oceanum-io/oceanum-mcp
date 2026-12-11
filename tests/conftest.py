@@ -5,7 +5,7 @@ boundary (Connector / FileSystem / staging) is mocked.
 """
 
 from concurrent.futures import ThreadPoolExecutor
-from typing import Iterator
+from typing import Any, Callable, Iterator
 from unittest.mock import MagicMock, patch
 
 import httpx2
@@ -14,7 +14,7 @@ import pytest
 from oceanum.datamesh.query import Container, Query, Stage
 
 import oceanum_mcp.servers.datamesh.server as datamesh_server
-from oceanum_mcp.common import notices, semantic
+from oceanum_mcp.common import notices, semantic, usage
 
 
 def make_stage(
@@ -92,3 +92,53 @@ def _clear_semantic_cache() -> Iterator[None]:
     semantic.record_cache.clear()
     yield
     semantic.record_cache.clear()
+
+
+def _no_usage_service(request: httpx2.Request) -> httpx2.Response:
+    raise AssertionError(f"unexpected egress usage request to {request.url}")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_usage(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Keep every test off the real egress usage service (#60): the
+    in-process HTTP client refuses any request unless a test installs its
+    own transport. The developer's upgrade URL override is dropped."""
+    monkeypatch.delenv("OCEANUM_MCP_UPGRADE_URL", raising=False)
+    client = usage.new_client(httpx2.MockTransport(_no_usage_service))
+    monkeypatch.setattr(usage, "_http_client", lambda: client)
+    yield
+    client.close()
+
+
+class Service:
+    """A MockTransport-backed egress usage service that records requests."""
+
+    def __init__(
+        self,
+        body: Any = None,
+        status: int = 200,
+        handler: Callable[[httpx2.Request], httpx2.Response] | None = None,
+    ) -> None:
+        self.requests: list[httpx2.Request] = []
+        self._body = {} if body is None else body
+        self._status = status
+        self._handler = handler
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        if self._handler is not None:
+            return self._handler(request)
+        return httpx2.Response(self._status, json=self._body)
+
+
+@pytest.fixture
+def service(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Service]:
+    """Install a Service as the usage HTTP client's transport."""
+
+    def install(**kwargs: Any) -> Service:
+        fake = Service(**kwargs)
+        client = usage.new_client(httpx2.MockTransport(fake))
+        monkeypatch.setattr(usage, "_http_client", lambda: client)
+        return fake
+
+    return install
