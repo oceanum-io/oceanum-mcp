@@ -417,9 +417,11 @@ makes. The `data:*` and `storage:*` scopes are not enforced yet: a token
 without them can still read and write data and storage.
 
 Whatever scopes a token holds, no tool calls the Datamesh group, route or
-audit endpoints. Requests through the Datamesh connection to any path under
-`group`, `route` or `audit` (or their plurals) are refused before they are
-sent, and a test fails if the source builds such a URL.
+audit endpoints. A request through the Datamesh connection whose first path
+segment below the service or gateway base URL is `group`, `route` or `audit`
+(or a plural) is refused before it is sent, and a test fails if the source
+builds such a URL. Later segments are not checked, so a datasource whose id
+is `audit` (`/datasource/audit/`) stays reachable.
 
 ## Datamesh Tools
 

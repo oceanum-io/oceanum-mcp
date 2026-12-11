@@ -89,10 +89,6 @@ BLOCKED_URLS = [
     f"{SERVICE}/datasource/../group/",
     f"{SERVICE}/%67roup/",
     f"{SERVICE}//route/",
-    # Any segment counts, so a datasource literally named "audit" is
-    # unreachable through MCP: an accepted cost.
-    f"{SERVICE}/datasource/audit",
-    f"{SERVICE}/datasource/x/route",
 ]
 
 
@@ -141,6 +137,26 @@ def test_prefixed_base_cannot_bypass_the_block(url: str) -> None:
     with pytest.raises(BlockedEndpointError):
         conn.http_session.request("GET", url)
     inner.request.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"{SERVICE}/datasource/audit/",
+        f"{SERVICE}/datasource/group",
+        f"{SERVICE}/datasource/routes/",
+        f"{SERVICE}/data/audit",
+        "https://proxy.example/dm/datasource/audit/",
+    ],
+)
+def test_datasources_named_like_a_blocked_endpoint_are_allowed(url: str) -> None:
+    """Only the first segment below the base is checked: a datasource whose
+    id is literally "audit", "group" or "routes" stays reachable."""
+    conn = MagicMock(_gateway="https://proxy.example/dm")
+    guard_datamesh_connector(conn, SERVICE)
+    inner = conn.http_session._inner
+    inner.request.return_value = _response(200, {})
+    assert conn.http_session.request("GET", url) is inner.request.return_value
 
 
 def test_base_prefix_itself_is_not_checked() -> None:

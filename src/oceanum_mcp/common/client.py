@@ -292,7 +292,8 @@ def _get_client(
     )
 
 
-# Path segments of Datamesh server endpoints no tool may call, whatever scopes
+# First path segments (below the service or gateway base) of Datamesh server
+# endpoints no tool may call, whatever scopes
 # the credential holds (oceanum-mcp#62): group and route management and the
 # audit log are never exposed through MCP. Plurals are blocked too.
 BLOCKED_DATAMESH_ENDPOINTS = frozenset(
@@ -406,7 +407,7 @@ class _GuardedHTTPSession:
     store's own session, nor the storage tools (oceanum.storage.FileSystem):
     their scope refusals surface as the SDK's raw errors.
 
-    A request with any path segment below the configured base in
+    A request whose first path segment below the configured base is in
     BLOCKED_DATAMESH_ENDPOINTS raises BlockedEndpointError before it is sent.
     A 403 with code `token_scope_missing` raises TokenScopeMissingError naming
     the scope; the SDK would otherwise reduce it to its bare detail, or to a
@@ -429,11 +430,10 @@ class _GuardedHTTPSession:
 
     def request(self, method: str, url: str, *args: Any, **kwargs: Any) -> Any:
         segments = _endpoint_segments(url, self._bases)
-        blocked = [seg for seg in segments if seg in BLOCKED_DATAMESH_ENDPOINTS]
-        if blocked:
+        if segments[:1] and segments[0] in BLOCKED_DATAMESH_ENDPOINTS:
             raise BlockedEndpointError(
                 f"Refusing {method} {url}: the MCP server never calls the "
-                f"Datamesh {blocked[0]} endpoints."
+                f"Datamesh {segments[0]} endpoints."
             )
         resp = self._inner.request(method, url, *args, **kwargs)
         if method.upper() == "DELETE" and segments[:1] == ["session"]:
