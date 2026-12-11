@@ -403,8 +403,13 @@ The narrowest token for read-only use holds `datamesh:search`,
 storage tools. A `*` token holds every scope.
 
 When a token lacks a scope, Datamesh refuses the request (HTTP 403, code
-`token_scope_missing`) and the tool result names the scope and tells the
-agent to have the user create a token with it on the dashboard tokens page.
+`token_scope_missing`). For requests the Datamesh tools send through their
+Datamesh connection (catalog, metadata, staging, queries, downloads), the
+tool result names the scope and tells the agent to have the user create a
+token with it on the dashboard tokens page. Two paths are not covered: lazy
+zarr chunk reads of large datasets (the SDK's zarr store uses its own
+connection) and the storage tools (`oceanum.storage.FileSystem`). A scope
+refusal there surfaces as the SDK's raw error.
 
 The Datamesh server decides which scope each request needs: this table is
 what the tools' requests are expected to need, not a check this server
@@ -412,7 +417,9 @@ makes. The `data:*` and `storage:*` scopes are not enforced yet: a token
 without them can still read and write data and storage.
 
 Whatever scopes a token holds, no tool calls the Datamesh group, route or
-audit endpoints: the server refuses such a request before sending it.
+audit endpoints. Requests through the Datamesh connection to any path under
+`group`, `route` or `audit` (or their plurals) are refused before they are
+sent, and a test fails if the source builds such a URL.
 
 ## Datamesh Tools
 

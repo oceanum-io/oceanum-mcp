@@ -4,7 +4,9 @@ route or audit endpoints, and a missing token scope is named in the result."""
 from __future__ import annotations
 
 import ast
+import copy
 import json
+import pickle
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -87,6 +89,10 @@ BLOCKED_URLS = [
     f"{SERVICE}/datasource/../group/",
     f"{SERVICE}/%67roup/",
     f"{SERVICE}//route/",
+    # Any segment counts, so a datasource literally named "audit" is
+    # unreachable through MCP: an accepted cost.
+    f"{SERVICE}/datasource/audit",
+    f"{SERVICE}/datasource/x/route",
 ]
 
 
@@ -104,7 +110,6 @@ def test_blocked_endpoint_raises_before_sending(url: str, method: str) -> None:
     [
         f"{SERVICE}/datasource/",
         f"{SERVICE}/datasource/group_route_audit_ds",
-        f"{SERVICE}/datasource/audit",
         f"{SERVICE}/oceanql/stage/",
         f"{SERVICE}/oceanql/download/",
         f"{SERVICE}/session/",
@@ -118,6 +123,33 @@ def test_other_endpoints_pass_through(url: str) -> None:
     inner.request.return_value = _response(200, {})
     _GuardedHTTPSession(inner).request("GET", url, timeout=5)
     inner.request.assert_called_once_with("GET", url, timeout=5)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://proxy.example/dm/group/",
+        "https://proxy.example/dm/datasource/../audit",
+        "https://proxy.example/dm/routes/x",
+    ],
+)
+def test_prefixed_base_cannot_bypass_the_block(url: str) -> None:
+    """A service or gateway under a path prefix does not shift the check."""
+    conn = MagicMock(_gateway="https://proxy.example/dm")
+    guard_datamesh_connector(conn)
+    inner = conn.http_session._inner
+    with pytest.raises(BlockedEndpointError):
+        conn.http_session.request("GET", url)
+    inner.request.assert_not_called()
+
+
+def test_base_prefix_itself_is_not_checked() -> None:
+    """Only segments below the configured base are endpoint segments."""
+    inner = MagicMock()
+    inner.request.return_value = _response(200, {})
+    guarded = _GuardedHTTPSession(inner, ("https://proxy.example/routes/dm",))
+    url = "https://proxy.example/routes/dm/datasource/x"
+    assert guarded.request("GET", url) is inner.request.return_value
 
 
 def test_connectors_from_the_shared_client_are_guarded(connector) -> None:
@@ -155,8 +187,29 @@ def test_guard_installed_once() -> None:
 _BLOCKED_PATH_RE = re.compile(r"/(?:group|route|audit)s?(?:/|$|\?)", re.IGNORECASE)
 
 
-def _string_literals(tree: ast.AST) -> Iterator[tuple[int, str]]:
+def _docstrings(tree: ast.AST) -> set[int]:
+    """ids of the docstring nodes in tree: prose, not URLs."""
+    found = set()
     for node in ast.walk(tree):
+        if isinstance(
+            node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+        ):
+            body = node.body
+            if (
+                body
+                and isinstance(body[0], ast.Expr)
+                and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)
+            ):
+                found.add(id(body[0].value))
+    return found
+
+
+def _string_literals(tree: ast.AST) -> Iterator[tuple[int, str]]:
+    docstrings = _docstrings(tree)
+    for node in ast.walk(tree):
+        if id(node) in docstrings:
+            continue
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             yield node.lineno, node.value
         elif isinstance(node, ast.JoinedStr):
@@ -180,6 +233,16 @@ def test_no_source_names_a_blocked_endpoint() -> None:
         if _BLOCKED_PATH_RE.search(text)
     ]
     assert hits == []
+
+
+def test_source_scan_ignores_docstrings() -> None:
+    tree = ast.parse(
+        '"""Never calls /audit/."""\n'
+        "def f():\n"
+        '    """Not /group/ either."""\n'
+        '    return "/datasource/"\n'
+    )
+    assert not [t for _, t in _string_literals(tree) if _BLOCKED_PATH_RE.search(t)]
 
 
 def test_source_scan_detects_a_blocked_endpoint() -> None:
@@ -209,6 +272,46 @@ def test_scope_403_on_staging_is_not_masked_by_the_sdk(connector) -> None:
     inner.request.return_value = _scope_403("data:read")
     with pytest.raises(TokenScopeMissingError, match="`data:read`"):
         conn._stage_request(server.Query(datasource="test-ds"), MagicMock(header={}))
+
+
+def test_scope_403_on_session_close_passes_through() -> None:
+    """session.close() runs in the tools' `finally` blocks: a refused close
+    must not replace the call's result or its original error."""
+    inner = MagicMock()
+    inner.request.return_value = _scope_403("data:read")
+    guarded = _GuardedHTTPSession(inner)
+    resp = guarded.request("DELETE", f"{SERVICE}/session/abc")
+    assert resp is inner.request.return_value
+    with pytest.raises(TokenScopeMissingError):  # acquiring still explains
+        guarded.request("GET", f"{SERVICE}/session/")
+
+
+def test_scope_403_on_sdk_session_close_does_not_raise(connector) -> None:
+    conn, inner = connector
+    inner.request.return_value = _scope_403("data:read")
+    session = server.Session(
+        id="abc",
+        user="u",
+        creation_time="2026-01-01T00:00:00Z",
+        end_time="2026-01-01T01:00:00Z",
+        write=False,
+    )
+    session._connection = conn
+    with patch("oceanum.datamesh.session.time.sleep"):
+        session.close()
+    assert inner.request.call_args.args[0] == "DELETE"
+
+
+@pytest.mark.parametrize("clone", [pickle.loads, copy.copy, copy.deepcopy])
+def test_token_scope_missing_error_round_trips(clone) -> None:
+    exc = TokenScopeMissingError("metadata:write")
+    if clone is pickle.loads:
+        out = pickle.loads(pickle.dumps(exc))
+    else:
+        out = clone(exc)
+    assert type(out) is TokenScopeMissingError
+    assert out.scope == "metadata:write"
+    assert str(out) == str(exc)
 
 
 def test_scope_403_without_scope_name() -> None:
